@@ -1,0 +1,24 @@
+{
+  "name": "oh-my-erii-plugins-distribution",
+  "private": true,
+  "workspaces": [
+    "animal",
+    "chat",
+    "chat-heatmap",
+    "lolisuki",
+    "net-ease-music",
+    "qq-face",
+    "rollpig"
+  ],
+  "author": "spcookie",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/spcookie/oh-my-erii-plugins.git",
+    "directory": "distribution"
+  },
+  "bugs": {
+    "url": "https://github.com/spcookie/oh-my-erii-plugins/issues"
+  },
+  "homepage": "https://github.com/spcookie/oh-my-erii-plugins#readme"
+}

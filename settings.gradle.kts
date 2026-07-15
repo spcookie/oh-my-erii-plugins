@@ -1,0 +1,24 @@
+pluginManagement {
+    repositories {
+        mavenLocal()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositories {
+        mavenLocal()
+        mavenCentral()
+    }
+}
+rootProject.name = "oh-my-erii-plugins"
+
+include("lolisuki")
+include("animal")
+include("chat-heatmap")
+include("net-ease-music")
+include("qq-face")
+include("rollpig")
+include("chat")
+include("magenet-pics")

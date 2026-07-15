@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta content="width=device-width, initial-scale=1" name="viewport">
+    <meta content="dark" name="color-scheme">
+    <title>@@PAGE_TITLE@@</title>
+    <style>
+        :root {
+            --ink: #101820;
+            --slate: #1b2932;
+            --steel: #31434d;
+            --paper: #e8eeec;
+            --mist: #9eaaa9;
+            --amber: #d7a34c;
+            --alert: #be6257;
+            --hairline: rgba(232, 238, 236, 0.14);
+            --display: "Avenir Next Condensed", "Arial Narrow", "Noto Sans SC", sans-serif;
+            --body: "Avenir Next", "Noto Sans SC", "PingFang SC", sans-serif;
+            --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html {
+            background: var(--ink);
+        }
+
+        body {
+            margin: 0;
+            min-width: 320px;
+            min-height: 100vh;
+            color: var(--paper);
+            background: radial-gradient(circle at 16% 0%, rgba(87, 112, 120, 0.16), transparent 34rem),
+            linear-gradient(180deg, #121d25 0%, var(--ink) 72%);
+            font-family: var(--body);
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body::before {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            content: "";
+            opacity: 0.2;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.11'/%3E%3C/svg%3E");
+        }
+
+        a {
+            color: inherit;
+        }
+
+        .sheet {
+            position: relative;
+            width: min(1180px, calc(100% - 40px));
+            margin: 0 auto;
+            padding: 58px 0 72px;
+            animation: expose 520ms ease-out both;
+        }
+
+        .masthead {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 42px;
+            align-items: end;
+            padding: 0 0 32px;
+            border-bottom: 1px solid var(--hairline);
+        }
+
+        .eyebrow,
+        .meta-label,
+        .frame-caption,
+        .state-code {
+            font-family: var(--mono);
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+        }
+
+        .eyebrow {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            margin: 0 0 15px;
+            color: var(--amber);
+            font-size: 0.72rem;
+        }
+
+        .eyebrow::before {
+            width: 28px;
+            height: 1px;
+            content: "";
+            background: currentColor;
+        }
+
+        h1 {
+            max-width: 880px;
+            margin: 0;
+            font-family: var(--display);
+            font-size: clamp(1.8rem, 4vw, 3.8rem);
+            font-stretch: condensed;
+            font-weight: 600;
+            line-height: 0.98;
+            letter-spacing: -0.035em;
+            overflow-wrap: anywhere;
+        }
+
+        .roll-count {
+            position: relative;
+            display: grid;
+            place-items: center;
+            width: 82px;
+            aspect-ratio: 1;
+            border: 1px solid var(--amber);
+            border-radius: 50%;
+            color: var(--amber);
+            font-family: var(--mono);
+            font-size: 1.25rem;
+            box-shadow: inset 0 0 0 8px rgba(215, 163, 76, 0.05);
+        }
+
+        .roll-count::after {
+            position: absolute;
+            bottom: -26px;
+            left: 50%;
+            content: "FRAMES";
+            color: var(--mist);
+            font-size: 0.58rem;
+            letter-spacing: 0.15em;
+            transform: translateX(-50%);
+        }
+
+        .metadata {
+            display: grid;
+            grid-template-columns: minmax(140px, 0.55fr) minmax(260px, 1.45fr);
+            gap: 1px;
+            margin: 1px 0 34px;
+            background: var(--hairline);
+            border-bottom: 1px solid var(--hairline);
+        }
+
+        .meta-cell {
+            min-width: 0;
+            padding: 18px 20px;
+            background: rgba(16, 24, 32, 0.82);
+        }
+
+        .meta-label {
+            display: block;
+            margin-bottom: 8px;
+            color: var(--mist);
+            font-size: 0.62rem;
+        }
+
+        .meta-value {
+            display: block;
+            font-size: 0.9rem;
+            line-height: 1.4;
+            overflow-wrap: anywhere;
+        }
+
+        .hash {
+            font-family: var(--mono);
+            font-size: 0.72rem;
+        }
+
+        .gallery {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 24px;
+        }
+
+        .frame {
+            position: relative;
+            min-width: 0;
+            padding: 10px 10px 0;
+            overflow: hidden;
+            background: #0a1015;
+            border: 1px solid rgba(232, 238, 236, 0.18);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.24);
+        }
+
+        .frame-media {
+            position: relative;
+            display: block;
+            min-height: 180px;
+            overflow: hidden;
+            background: #070b0e;
+        }
+
+        .frame-media::after {
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            content: "";
+            pointer-events: none;
+            opacity: 1;
+            background: linear-gradient(135deg, rgba(16, 24, 32, 0.26), rgba(16, 24, 32, 0.56)),
+            repeating-linear-gradient(45deg, transparent 0 9px, rgba(232, 238, 236, 0.025) 9px 10px);
+            transition: opacity 220ms ease;
+        }
+
+        .frame img {
+            display: block;
+            width: 100%;
+            height: auto;
+            filter: blur(20px) saturate(0.5) brightness(0.72);
+            transform: none;
+            transition: filter 260ms ease;
+        }
+
+        .frame.is-revealed img {
+            filter: none;
+        }
+
+        .frame.is-revealed .frame-media::after {
+            opacity: 0;
+        }
+
+        .frame-caption {
+            display: flex;
+            justify-content: space-between;
+            padding: 11px 2px 12px;
+            color: var(--mist);
+            font-size: 0.59rem;
+        }
+
+        .frame.is-revealed .frame-caption span:last-child {
+            color: var(--amber);
+        }
+
+        .reveal {
+            position: absolute;
+            z-index: 3;
+            top: 20px;
+            right: 20px;
+            display: grid;
+            place-items: center;
+            width: 42px;
+            height: 42px;
+            padding: 0;
+            color: var(--paper);
+            background: rgba(10, 16, 21, 0.74);
+            border: 1px solid rgba(232, 238, 236, 0.36);
+            border-radius: 50%;
+            cursor: pointer;
+            backdrop-filter: blur(10px);
+            transition: color 180ms ease, border-color 180ms ease, transform 180ms ease;
+        }
+
+        .reveal:hover {
+            color: var(--amber);
+            border-color: var(--amber);
+            transform: scale(1.04);
+        }
+
+        .reveal:focus-visible {
+            outline: 2px solid var(--amber);
+            outline-offset: 3px;
+        }
+
+        .icon {
+            width: 20px;
+            height: 20px;
+            fill: none;
+            stroke: currentColor;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            stroke-width: 1.7;
+        }
+
+        .icon-eye-off {
+            display: none;
+        }
+
+        .frame.is-revealed .icon-eye {
+            display: none;
+        }
+
+        .frame.is-revealed .icon-eye-off {
+            display: block;
+        }
+
+        .load-error {
+            position: absolute;
+            inset: 0;
+            z-index: 2;
+            display: none;
+            place-items: center;
+            color: var(--mist);
+            background: #0a1015;
+            font-family: var(--mono);
+            font-size: 0.72rem;
+            letter-spacing: 0.08em;
+        }
+
+        .frame.has-error .load-error {
+            display: grid;
+        }
+
+        .frame.has-error .reveal {
+            display: none;
+        }
+
+        .state-panel {
+            grid-column: 1 / -1;
+            min-height: 320px;
+            padding: 60px;
+            border: 1px dashed rgba(232, 238, 236, 0.24);
+            background: rgba(27, 41, 50, 0.52);
+        }
+
+        .state-code {
+            color: var(--amber);
+            font-size: 0.68rem;
+        }
+
+        .is-error .state-code {
+            color: var(--alert);
+        }
+
+        .state-panel h2 {
+            margin: 20px 0 10px;
+            font-family: var(--display);
+            font-size: clamp(2rem, 4vw, 3.8rem);
+            font-weight: 600;
+            line-height: 1;
+        }
+
+        .state-panel p {
+            max-width: 38rem;
+            margin: 0;
+            color: var(--mist);
+            line-height: 1.7;
+        }
+
+        .footer {
+            display: flex;
+            justify-content: space-between;
+            gap: 20px;
+            margin-top: 48px;
+            padding-top: 18px;
+            color: var(--mist);
+            border-top: 1px solid var(--hairline);
+            font-family: var(--mono);
+            font-size: 0.58rem;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+        }
+
+        .symbol-defs {
+            position: absolute;
+            width: 0;
+            height: 0;
+            overflow: hidden;
+        }
+
+        @keyframes expose {
+            from {
+                opacity: 0;
+                transform: translateY(8px);
+            }
+            to {
+                opacity: 1;
+                transform: none;
+            }
+        }
+
+        @media (max-width: 760px) {
+            .sheet {
+                width: min(100% - 16px, 620px);
+                padding: 24px 0 40px;
+            }
+
+            .masthead {
+                grid-template-columns: 1fr;
+                gap: 20px;
+                padding-bottom: 28px;
+            }
+
+            h1 {
+                font-size: clamp(1.5rem, 7.5vw, 2.35rem);
+                line-height: 1.08;
+            }
+
+            .roll-count {
+                width: 64px;
+            }
+
+            .roll-count::after {
+                bottom: -22px;
+            }
+
+            .metadata {
+                grid-template-columns: 1fr;
+                margin-bottom: 18px;
+            }
+
+            .meta-cell {
+                padding: 14px 12px;
+            }
+
+            .gallery {
+                grid-template-columns: 1fr;
+                gap: 16px;
+            }
+
+            .frame {
+                padding: 6px 6px 0;
+            }
+
+            .frame-media {
+                min-height: 140px;
+            }
+
+            .reveal {
+                top: 14px;
+                right: 14px;
+                width: 44px;
+                height: 44px;
+            }
+
+            .frame-caption {
+                padding: 10px 2px 11px;
+            }
+
+            .state-panel {
+                min-height: 260px;
+                padding: 36px 24px;
+            }
+
+            .footer {
+                flex-direction: column;
+                margin-top: 34px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                scroll-behavior: auto !important;
+                animation: none !important;
+                transition: none !important;
+            }
+        }
+    </style>
+</head>
+<body>
+<svg aria-hidden="true" class="symbol-defs">
+    <symbol id="icon-eye" viewBox="0 0 24 24">
+        <path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"></path>
+        <circle cx="12" cy="12" r="2.6"></circle>
+    </symbol>
+    <symbol id="icon-eye-off" viewBox="0 0 24 24">
+        <path d="M3 3l18 18"></path>
+        <path d="M10.5 6.1A10.4 10.4 0 0 1 12 6c6.1 0 9.5 6 9.5 6a15.6 15.6 0 0 1-2.1 2.8M6.2 6.3C3.8 8 2.5 12 2.5 12s3.4 6 9.5 6a9.8 9.8 0 0 0 3.3-.6"></path>
+    </symbol>
+</svg>
+
+<main class="sheet @@PAGE_CLASS@@">
+    <header class="masthead">
+        <div>
+            <p class="eyebrow">@@EYEBROW@@</p>
+            <h1>@@TITLE@@</h1>
+        </div>
+        <div aria-label="@@COUNT@@ 张预览" class="roll-count">@@COUNT@@</div>
+    </header>
+
+    <section aria-label="条目信息" class="metadata">
+        <div class="meta-cell">
+            <span class="meta-label">SIZE</span>
+            <span class="meta-value">@@SIZE@@</span>
+        </div>
+        <div class="meta-cell">
+            <span class="meta-label">BTIH</span>
+            <span class="meta-value hash">@@HASH@@</span>
+        </div>
+    </section>
+
+    <section aria-label="图片预览" class="gallery">
+        @@GALLERY@@
+    </section>
+
+    <footer class="footer">
+        <span>Images are concealed until you reveal them</span>
+        <span>Magnet preview / EriiX</span>
+    </footer>
+</main>
+
+<script>
+    document.addEventListener("click", function (event) {
+        const button = event.target.closest("[data-reveal]");
+        if (!button) return;
+
+        const frame = button.closest("[data-frame]");
+        const revealed = frame.classList.toggle("is-revealed");
+        const frameNumber = Array.from(document.querySelectorAll("[data-frame]")).indexOf(frame) + 1;
+        button.setAttribute("aria-pressed", String(revealed));
+        button.setAttribute("aria-label", (revealed ? "隐藏" : "显示") + "第 " + frameNumber + " 张原图");
+        frame.querySelector(".frame-caption span:last-child").textContent = revealed ? "REVEALED" : "HIDDEN";
+    });
+
+    document.addEventListener("error", function (event) {
+        if (event.target.tagName !== "IMG") return;
+        const frame = event.target.closest("[data-frame]");
+        if (frame) frame.classList.add("has-error");
+    }, true);
+</script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "__desc__": {
+    "__overall__": "Magnet 图片预览插件",
+    "host": "Magnet Pics 上游服务主机，不包含 http://",
+    "port": "Magnet Pics 上游服务端口",
+    "external-url": "对外可访问的站点根 URL；仅替换 useServer URL 的协议、域名和端口，插件路径保持不变，留空则直接使用 useServer URL"
+  },
+  "__value__": {
+    "host": {
+      "type": "string",
+      "default": "localhost"
+    },
+    "port": {
+      "type": "int",
+      "default": 3100
+    },
+    "external-url": {
+      "type": "string",
+      "default": ""
+    }
+  }
+}

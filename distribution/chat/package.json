@@ -1,0 +1,35 @@
+{
+  "name": "@ompes/chat",
+  "version": "1.0.0",
+  "description": "AI Chat plugin",
+  "scripts": {
+    "postinstall": "node postinstall.js"
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.16"
+  },
+  "files": [
+    "*.zip",
+    "postinstall.js"
+  ],
+  "author": "spcookie",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/spcookie/oh-my-erii-plugins.git",
+    "directory": "oh-my-erii-plugins/distribution/chat"
+  },
+  "bugs": {
+    "url": "https://github.com/spcookie/oh-my-erii-plugins/issues"
+  },
+  "homepage": "https://github.com/spcookie/oh-my-erii-plugins#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "erii",
+    "plugin",
+    "chat",
+    "heatmap"
+  ]
+}

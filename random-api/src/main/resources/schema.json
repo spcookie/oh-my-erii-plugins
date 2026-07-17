@@ -1,0 +1,53 @@
+{
+  "__desc__": {
+    "__overall__": "Call configured HTTP APIs from slash commands and send extracted text or image resources.",
+    "cmd": "Primary command name, without slash.",
+    "timeout-ms": "Request timeout in milliseconds.",
+    "max-redirects": "Maximum redirects followed manually for API and resource URLs.",
+    "actions[].name": "Action name used by /random-api <action>.",
+    "actions[].aliases": "Slash command aliases that directly invoke the action.",
+    "actions[].description": "Human-readable action description and LLM extraction context.",
+    "actions[].request.method": "HTTP method: GET, POST, PUT, PATCH, DELETE.",
+    "actions[].request.base-url": "Base URL used with path when url is not set.",
+    "actions[].request.path": "Request path. Supports {placeholder}.",
+    "actions[].request.url": "Full request URL. Supports {placeholder}.",
+    "actions[].request.headers": "Header map. Values support {placeholder}.",
+    "actions[].request.query": "Query map. Values support {placeholder}.",
+    "actions[].request.body": "Request body string, object, or array. String values support {placeholder}.",
+    "actions[].request.content-type": "Body content type.",
+    "actions[].request.use-proxy": "Use the plugin proxy HTTP client.",
+    "actions[].placeholders[].name": "Placeholder name.",
+    "actions[].placeholders[].description": "Placeholder description for missing-argument prompts.",
+    "actions[].placeholders[].default": "Default value.",
+    "actions[].placeholders[].required": "Whether this placeholder is required.",
+    "actions[].placeholders[].source": "auto, named, position, or rest.",
+    "actions[].placeholders[].position": "Zero-based positional argument index after action.",
+    "actions[].placeholders[].llm.enabled": "Use LLM extraction when command args do not provide this placeholder.",
+    "actions[].response.type": "json, xml, text, resource, or auto.",
+    "actions[].response.text-paths": "JSONPath or XPath expressions for extracted text.",
+    "actions[].response.resource-paths": "JSONPath or XPath expressions for image/resource URLs or base64 data.",
+    "actions[].response.resource-kind": "Resource type. Currently image is supported.",
+    "actions[].response.empty-message": "Message sent when no extractable content is found.",
+    "actions[].send.text.enabled": "Send extracted text.",
+    "actions[].send.resource.enabled": "Send extracted resources.",
+    "actions[].send.order": "Send order, usually [\"text\", \"resource\"] or [\"resource\", \"text\"]."
+  },
+  "__value__": {
+    "cmd": {
+      "type": "string",
+      "default": "random-api"
+    },
+    "timeout-ms": {
+      "type": "int",
+      "default": 15000
+    },
+    "max-redirects": {
+      "type": "int",
+      "default": 5
+    },
+    "actions": {
+      "type": "array",
+      "default": []
+    }
+  }
+}

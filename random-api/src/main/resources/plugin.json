@@ -1,0 +1,42 @@
+{
+  "cmd": "random-api",
+  "timeout-ms": 15000,
+  "max-redirects": 5,
+  "actions": [
+    {
+      "name": "cat",
+      "aliases": [
+        "cat"
+      ],
+      "description": "Fetch a random cat image",
+      "request": {
+        "method": "GET",
+        "url": "https://api.thecatapi.com/v1/images/search",
+        "query": {
+          "limit": "1"
+        },
+        "use-proxy": false
+      },
+      "response": {
+        "type": "json",
+        "resource-paths": [
+          "$[0].url"
+        ],
+        "resource-kind": "image",
+        "empty-message": "没有从 API 返回可发送内容"
+      },
+      "send": {
+        "text": {
+          "enabled": false
+        },
+        "resource": {
+          "enabled": true
+        },
+        "order": [
+          "text",
+          "resource"
+        ]
+      }
+    }
+  ]
+}

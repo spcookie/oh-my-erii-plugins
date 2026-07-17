@@ -2,6 +2,7 @@ package uesugi.plugin.randomapi
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.jayway.jsonpath.JsonPath
+import com.jayway.jsonpath.PathNotFoundException
 import org.w3c.dom.Document
 import java.io.ByteArrayInputStream
 import java.net.URI
@@ -24,13 +25,13 @@ object CommandResolver {
             action.aliases.any { it.equals(command, ignoreCase = true) }
         }
         if (aliasAction != null) {
-            return Invocation(command = command, action = aliasAction, args = args)
+            return Invocation(action = aliasAction, args = args)
         }
 
         if (!command.equals(config.cmd, ignoreCase = true)) return null
         val actionName = args.firstOrNull()
         val action = config.actions.firstOrNull { it.name.equals(actionName, ignoreCase = true) }
-        return Invocation(command = command, action = action, args = if (action == null) args else args.drop(1))
+        return Invocation(action = action, args = if (action == null) args else args.drop(1))
     }
 
     fun usage(config: RandomApiConfig): String {
@@ -47,20 +48,30 @@ object CommandResolver {
 
 object PlaceholderResolver {
     fun resolve(placeholders: List<PlaceholderConfig>, args: List<String>): PlaceholderResolution {
+        val placeholderNames = placeholders.map { it.name }.filter { it.isNotBlank() }.toSet()
         val named = args.mapNotNull { token ->
             val index = token.indexOf('=')
-            if (index <= 0) null else token.substring(0, index) to token.substring(index + 1)
+            if (index <= 0) {
+                null
+            } else {
+                val name = token.take(index)
+                if (name !in placeholderNames) null else name to token.substring(index + 1)
+            }
         }.toMap()
+        val positional = args.filterNot { token ->
+            val index = token.indexOf('=')
+            index > 0 && token.take(index) in placeholderNames
+        }
 
         val values = mutableMapOf<String, String>()
         for (placeholder in placeholders.filter { it.name.isNotBlank() }) {
             val value = when (placeholder.source.lowercase()) {
                 "named" -> named[placeholder.name]
-                "position" -> placeholder.position?.let(args::getOrNull)
-                "rest" -> args.drop(placeholder.position ?: 0).joinToString(" ").takeIf { it.isNotBlank() }
+                "position" -> placeholder.position?.let(positional::getOrNull)
+                "rest" -> positional.drop(placeholder.position ?: 0).joinToString(" ").takeIf { it.isNotBlank() }
                 else -> named[placeholder.name]
-                    ?: placeholder.position?.let(args::getOrNull)
-                    ?: if (placeholders.size == 1) args.joinToString(" ").takeIf { it.isNotBlank() } else null
+                    ?: placeholder.position?.let(positional::getOrNull)
+                    ?: if (placeholders.size == 1) positional.joinToString(" ").takeIf { it.isNotBlank() } else null
             } ?: placeholder.default
 
             if (!value.isNullOrBlank()) {
@@ -72,6 +83,106 @@ object PlaceholderResolver {
         val missingLlmEnabled = missingRequired.filter { it.llm.enabled }
         return PlaceholderResolution(values, missingRequired, missingLlmEnabled)
     }
+
+    fun mergeLlmValues(
+        placeholders: List<PlaceholderConfig>,
+        resolution: PlaceholderResolution,
+        llmValues: Map<String, String>,
+    ): PlaceholderResolution {
+        val allowedNames = resolution.missingLlmEnabled.map { it.name }.toSet()
+        val inferred = llmValues.filter { (name, value) -> name in allowedNames && value.isNotBlank() }
+        val merged = inferred + resolution.values
+        return resolution.copy(
+            values = merged,
+            missingRequired = placeholders.filter { it.required && merged[it.name].isNullOrBlank() },
+            missingLlmEnabled = emptyList(),
+        )
+    }
+}
+
+object RandomApiConfigValidator {
+    fun validate(config: RandomApiConfig) {
+        require(config.cmd.isValidCommandName()) { "cmd must be a non-blank command name without slash or whitespace" }
+        require(config.timeoutMs > 0) { "timeout-ms must be positive" }
+        require(config.maxRedirects >= 0) { "max-redirects must not be negative" }
+        require(config.maxResponseBytes in 1..MAX_BODY_BYTES) {
+            "max-response-bytes must be between 1 and $MAX_BODY_BYTES"
+        }
+        require(config.maxResourceBytes in 1..MAX_BODY_BYTES) {
+            "max-resource-bytes must be between 1 and $MAX_BODY_BYTES"
+        }
+        require(config.maxResources > 0) { "max-resources must be positive" }
+        require(config.maxTextChars > 0) { "max-text-chars must be positive" }
+
+        requireDistinct(config.actions.map { it.name }, "action names")
+        val aliases = mutableSetOf<String>()
+        config.actions.forEach { action ->
+            require(action.name.isValidCommandName()) { "invalid action name: ${action.name}" }
+            require(action.aliases.none { it.equals(config.cmd, ignoreCase = true) }) {
+                "action alias must not equal primary command: ${config.cmd}"
+            }
+            action.aliases.forEach { alias ->
+                require(alias.isValidCommandName()) { "invalid action alias: $alias" }
+                require(aliases.add(alias.lowercase())) { "duplicate action alias: $alias" }
+            }
+
+            val requestUrl = action.request.url ?: action.request.baseUrl
+            require(!requestUrl.isNullOrBlank()) {
+                "request.url or request.base-url is required for action ${action.name}"
+            }
+            require(action.request.method.uppercase() in ALLOWED_METHODS) {
+                "unsupported request method for action ${action.name}: ${action.request.method}"
+            }
+
+            val placeholderNames = action.placeholders.map { it.name }
+            requireDistinct(placeholderNames, "placeholder names in action ${action.name}")
+            action.placeholders.forEach { placeholder ->
+                require(placeholder.name.matches(PLACEHOLDER_NAME)) {
+                    "invalid placeholder name in action ${action.name}: ${placeholder.name}"
+                }
+                require(placeholder.source.lowercase() in ALLOWED_SOURCES) {
+                    "unsupported placeholder source for ${placeholder.name}: ${placeholder.source}"
+                }
+                require(!placeholder.source.equals("position", ignoreCase = true) || placeholder.position != null) {
+                    "position source requires placeholder.position: ${placeholder.name}"
+                }
+                require(placeholder.position == null || placeholder.position >= 0) {
+                    "placeholder position must not be negative: ${placeholder.name}"
+                }
+                require(!placeholder.llm.enabled || placeholder.required) {
+                    "LLM extraction requires a required placeholder: ${placeholder.name}"
+                }
+            }
+
+            require(action.response.resourceKind.equals("image", ignoreCase = true)) {
+                "unsupported resource-kind for action ${action.name}: ${action.response.resourceKind}"
+            }
+            require(action.send.text.enabled || action.send.resource.enabled) {
+                "at least one send target must be enabled for action ${action.name}"
+            }
+            val order = action.send.order.map(String::lowercase)
+            require(order.all { it in SEND_PARTS }) { "send.order only supports text and resource" }
+            require(order.distinct().size == order.size) { "send.order must not contain duplicates" }
+            require(!action.send.text.enabled || "text" in order) { "send.order must include enabled text output" }
+            require(!action.send.resource.enabled || "resource" in order) {
+                "send.order must include enabled resource output"
+            }
+        }
+    }
+
+    private fun requireDistinct(values: List<String>, description: String) {
+        val normalized = values.map(String::lowercase)
+        require(normalized.distinct().size == normalized.size) { "duplicate $description" }
+    }
+
+    private fun String.isValidCommandName(): Boolean =
+        isNotBlank() && '/' !in this && none(Char::isWhitespace)
+
+    private val ALLOWED_METHODS = setOf("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
+    private val ALLOWED_SOURCES = setOf("auto", "named", "position", "rest")
+    private val SEND_PARTS = setOf("text", "resource")
+    private val PLACEHOLDER_NAME = Regex("[A-Za-z_][A-Za-z0-9_-]*")
+    private const val MAX_BODY_BYTES = 100L * 1024 * 1024
 }
 
 object RequestRenderer {
@@ -109,7 +220,8 @@ object RequestRenderer {
 
     private fun renderTemplate(value: String, values: Map<String, String>, encodePath: Boolean = false): String =
         PLACEHOLDER.replace(value) { match ->
-            val raw = values[match.groupValues[1]] ?: match.value
+            val name = match.groupValues[1]
+            val raw = requireNotNull(values[name]) { "missing value for placeholder: $name" }
             if (encodePath) encodePathPart(raw) else raw
         }
 
@@ -146,25 +258,45 @@ object ResponseExtractor {
         }
     }
 
-    private fun extractStructured(config: ResponseConfig, body: String, type: StructuredType): ExtractedResult =
-        ExtractedResult(
-            texts = config.textPaths.flatMap { extractPath(body, it, type) }.map { it.toString() }.filter { it.isNotBlank() },
-            resources = config.resourcePaths.flatMap { extractPath(body, it, type) }.mapNotNull { it?.toString()?.toResourceValue() },
+    private fun extractStructured(config: ResponseConfig, body: String, type: StructuredType): ExtractedResult {
+        val extract: (String) -> List<Any?> = when (type) {
+            StructuredType.JSON -> {
+                val document = JsonPath.parse(body)
+                val extractor = { path: String -> extractJsonPath(document, path) }
+                extractor
+            }
+
+            StructuredType.XML -> {
+                val document = parseXml(body)
+                val extractor = { path: String -> extractXPath(document, path) }
+                extractor
+            }
+
+            StructuredType.TEXT -> {
+                { path -> if (path.isBlank() || path == "$") listOf(body) else emptyList() }
+            }
+        }
+        return ExtractedResult(
+            texts = config.textPaths.flatMap(extract).map { it.toString() }.filter(String::isNotBlank),
+            resources = config.resourcePaths.flatMap(extract).mapNotNull { it?.toString()?.toResourceValue() },
         )
+    }
 
     private fun extractResourceValues(config: ResponseConfig, response: RenderedHttpResponse): List<ResourceValue> =
         if (config.resourcePaths.isEmpty()) {
             listOf(ResourceValue.Bytes(response.body))
         } else {
-            config.resourcePaths.flatMap { extractPath(response.bodyText(), it, StructuredType.TEXT) }
-                .mapNotNull { it?.toString()?.toResourceValue() }
+            config.resourcePaths.flatMap { path ->
+                if (path.isBlank() || path == "$") listOf(response.bodyText()) else emptyList()
+            }
+                .mapNotNull { it.toResourceValue() }
         }
 
-    private fun extractPath(body: String, path: String, type: StructuredType): List<Any?> =
-        when (type) {
-            StructuredType.JSON -> flatten(JsonPath.parse(body).read<Any?>(path))
-            StructuredType.XML -> extractXPath(parseXml(body), path)
-            StructuredType.TEXT -> if (path.isBlank() || path == "$") listOf(body) else emptyList()
+    private fun extractJsonPath(document: com.jayway.jsonpath.DocumentContext, path: String): List<Any?> =
+        try {
+            flatten(document.read<Any?>(path))
+        } catch (_: PathNotFoundException) {
+            emptyList()
         }
 
     private fun flatten(value: Any?): List<Any?> =
@@ -178,8 +310,12 @@ object ResponseExtractor {
     private fun parseXml(body: String): Document {
         val factory = DocumentBuilderFactory.newInstance()
         factory.isNamespaceAware = false
+        factory.isXIncludeAware = false
+        factory.isExpandEntityReferences = false
         factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "")
+        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
         return factory.newDocumentBuilder().parse(ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)))
     }
 
@@ -195,9 +331,12 @@ object ResponseExtractor {
             trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true) ->
                 ResourceValue.Url(trimmed)
             trimmed.startsWith("base64://", ignoreCase = true) ->
-                ResourceValue.Base64Data(trimmed.removePrefix("base64://"))
-            trimmed.startsWith("data:", ignoreCase = true) && ";base64," in trimmed ->
-                ResourceValue.Base64Data(trimmed.substringAfter(";base64,"))
+                ResourceValue.Base64Data(trimmed.substringAfter("://"))
+
+            trimmed.startsWith("data:", ignoreCase = true) -> {
+                val markerIndex = trimmed.indexOf(";base64,", ignoreCase = true)
+                if (markerIndex < 0) null else ResourceValue.Base64Data(trimmed.substring(markerIndex + 8))
+            }
             trimmed.isNotBlank() -> ResourceValue.Base64Data(trimmed)
             else -> null
         }

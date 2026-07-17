@@ -10,8 +10,12 @@ object RandomApiConfigLoader {
             cmd = config.optString("cmd") ?: "random-api",
             timeoutMs = config.optLong("timeout-ms") ?: 15_000,
             maxRedirects = config.optInt("max-redirects") ?: 5,
+            maxResponseBytes = config.optLong("max-response-bytes") ?: 10 * 1024 * 1024,
+            maxResourceBytes = config.optLong("max-resource-bytes") ?: 10 * 1024 * 1024,
+            maxResources = config.optInt("max-resources") ?: 3,
+            maxTextChars = config.optInt("max-text-chars") ?: 4_000,
             actions = config.optConfigList("actions").map(::parseAction),
-        )
+        ).also(RandomApiConfigValidator::validate)
     }
 
     private fun parseAction(config: Config): ApiAction =
@@ -98,8 +102,7 @@ object RandomApiConfigLoader {
         entries.associate { (key, value) -> key to value.toPlainValue() }
 
     private fun ConfigValue.toPlainValue(): Any? {
-        val raw = unwrapped()
-        return when (raw) {
+        return when (val raw = unwrapped()) {
             is Map<*, *> -> raw.entries.associate { (key, value) -> key.toString() to normalize(value) }
             is List<*> -> raw.map(::normalize)
             else -> raw

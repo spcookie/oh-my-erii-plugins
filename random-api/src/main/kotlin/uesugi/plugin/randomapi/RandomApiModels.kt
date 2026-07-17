@@ -4,6 +4,10 @@ data class RandomApiConfig(
     val cmd: String = "random-api",
     val timeoutMs: Long = 15_000,
     val maxRedirects: Int = 5,
+    val maxResponseBytes: Long = 10 * 1024 * 1024,
+    val maxResourceBytes: Long = 10 * 1024 * 1024,
+    val maxResources: Int = 3,
+    val maxTextChars: Int = 4_000,
     val actions: List<ApiAction> = emptyList(),
 ) {
     val aliases: List<String>
@@ -78,7 +82,6 @@ data class SendSwitch(
 )
 
 data class Invocation(
-    val command: String,
     val action: ApiAction?,
     val args: List<String>,
 )
@@ -119,5 +122,18 @@ data class ExtractedResult(
 sealed interface ResourceValue {
     data class Url(val value: String) : ResourceValue
     data class Base64Data(val value: String) : ResourceValue
-    data class Bytes(val value: ByteArray) : ResourceValue
+    data class Bytes(val value: ByteArray) : ResourceValue {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is Bytes) return false
+
+            if (!value.contentEquals(other.value)) return false
+
+            return true
+        }
+
+        override fun hashCode(): Int {
+            return value.contentHashCode()
+        }
+    }
 }

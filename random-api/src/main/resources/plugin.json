@@ -2,6 +2,10 @@
   "cmd": "random-api",
   "timeout-ms": 15000,
   "max-redirects": 5,
+  "max-response-bytes": 10485760,
+  "max-resource-bytes": 10485760,
+  "max-resources": 3,
+  "max-text-chars": 4000,
   "actions": [
     {
       "name": "cat",

@@ -4,6 +4,10 @@
     "cmd": "Primary command name, without slash.",
     "timeout-ms": "Request timeout in milliseconds.",
     "max-redirects": "Maximum redirects followed manually for API and resource URLs.",
+    "max-response-bytes": "Maximum API response body size in bytes.",
+    "max-resource-bytes": "Maximum size of each image resource in bytes.",
+    "max-resources": "Maximum number of resources sent for one command.",
+    "max-text-chars": "Maximum number of text characters sent for one command.",
     "actions[].name": "Action name used by /random-api <action>.",
     "actions[].aliases": "Slash command aliases that directly invoke the action.",
     "actions[].description": "Human-readable action description and LLM extraction context.",
@@ -44,6 +48,22 @@
     "max-redirects": {
       "type": "int",
       "default": 5
+    },
+    "max-response-bytes": {
+      "type": "int",
+      "default": 10485760
+    },
+    "max-resource-bytes": {
+      "type": "int",
+      "default": 10485760
+    },
+    "max-resources": {
+      "type": "int",
+      "default": 3
+    },
+    "max-text-chars": {
+      "type": "int",
+      "default": 4000
     },
     "actions": {
       "type": "array",

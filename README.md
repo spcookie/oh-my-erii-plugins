@@ -4,16 +4,17 @@ Erii 的社区插件集合。这个仓库是独立的 Gradle 多项目工程，�
 
 ## 插件列表
 
-| 插件 | 目录 | 简介 |
-| --- | --- | --- |
-| animal | `animal/` | 虚拟宠物养成插件 |
-| chat | `chat/` | `/chat` 命令，带短期记忆的群聊对话 |
-| chat-heatmap | `chat-heatmap/` | 聊天热力图和发言统计 |
-| lolisuki | `lolisuki/` | 二次元图片请求路由插件 |
-| magenet-pics | `magenet-pics/` | Magnet 图片预览插件 |
-| net-ease-music | `net-ease-music/` | 网易云音乐搜索和点播 |
-| qq-face | `qq-face/` | 基于向量匹配的 QQ 表情发送工具 |
-| rollpig | `rollpig/` | 抽小猪小游戏插件 |
+| 插件             | 目录                | 简介                           |
+|----------------|-------------------|------------------------------|
+| animal         | `animal/`         | 虚拟宠物养成插件                     |
+| chat           | `chat/`           | `/chat` 命令，带短期记忆的群聊对话        |
+| chat-heatmap   | `chat-heatmap/`   | 聊天热力图和发言统计                   |
+| lolisuki       | `lolisuki/`       | 二次元图片请求路由插件                  |
+| magenet-pics   | `magenet-pics/`   | Magnet 图片预览插件                |
+| net-ease-music | `net-ease-music/` | 网易云音乐搜索和点播                   |
+| qq-face        | `qq-face/`        | 基于向量匹配的 QQ 表情发送工具            |
+| random-api     | `random-api/`     | 将 HTTP API 配置为斜杠命令，支持文本和图片响应 |
+| rollpig        | `rollpig/`        | 抽小猪小游戏插件                     |
 
 部分插件目录内有更详细的 `README.md`，配置项和使用方式以插件自己的说明为准。
 
@@ -75,7 +76,7 @@ npm install
 - `qq-face`
 - `rollpig`
 
-`magenet-pics` 目前是 Gradle 子项目，但还没有加入 `distribution` workspace。
+`magenet-pics` 和 `random-api` 目前是 Gradle 子项目，但还没有加入 `distribution` workspace。
 
 ## 开发新插件
 

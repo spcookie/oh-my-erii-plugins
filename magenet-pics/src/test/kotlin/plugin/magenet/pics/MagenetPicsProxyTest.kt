@@ -108,21 +108,61 @@ class MagenetPicsProxyTest {
     }
 
     @Test
-    fun `preview route renders proxied images with security headers`() = testApplication {
-        val upstream = jsonClient(
-            """
-            {
-              "hash":"$HASH",
-              "title":"Route preview",
-              "size":"1 GB",
-              "screenshots":[{"proxyUrl":"/api/images/$IMAGE_ID"}],
-              "source":{"name":"magnet.pics","url":"https://magnet.pics/m/$HASH"}
-            }
-            """.trimIndent(),
+    fun `parseRsc extracts screenshots from rsc response`() {
+        val rsc = """
+            {"time":10,"screenshot":"https://whatslink.info/image/${IMAGE_ID}"}
+            {"time":20,"screenshot":"https://whatslink.info/image/${IMAGE_ID}_2"}
+        """.trimIndent()
+
+        val preview = MagnetPicsClient.parseRsc(HASH, rsc)
+
+        assertEquals(HASH, preview.hash)
+        assertEquals(2, preview.screenshots.size)
+        assertEquals("/api/images/$IMAGE_ID", preview.screenshots[0].proxyUrl)
+        assertEquals(10.0, preview.screenshots[0].time)
+        assertEquals(20.0, preview.screenshots[1].time)
+    }
+
+    @Test
+    fun `parseRsc deduplicates screenshot urls`() {
+        val rsc = """
+            {"time":10,"screenshot":"https://whatslink.info/image/${IMAGE_ID}"}
+            {"time":20,"screenshot":"https://whatslink.info/image/${IMAGE_ID}"}
+        """.trimIndent()
+
+        val preview = MagnetPicsClient.parseRsc(HASH, rsc)
+
+        assertEquals(1, preview.screenshots.size)
+    }
+
+    @Test
+    fun `extractImageProxyPath handles whatslink urls`() {
+        assertEquals(
+            "/api/images/$IMAGE_ID",
+            MagnetPicsClient.extractImageProxyPath("https://whatslink.info/image/$IMAGE_ID"),
         )
+        assertEquals(
+            "/api/images/${IMAGE_ID.lowercase()}",
+            MagnetPicsClient.extractImageProxyPath("https://whatslink.info/image/${IMAGE_ID.uppercase()}"),
+        )
+        assertEquals(
+            "https://other.example.com/image.jpg",
+            MagnetPicsClient.extractImageProxyPath("https://other.example.com/image.jpg"),
+        )
+    }
+
+    @Test
+    fun `preview route renders proxied images with security headers`() = testApplication {
+        val rscBody = """{"time":5,"screenshot":"https://whatslink.info/image/$IMAGE_ID"}"""
+        val mockClient = mockClient { request ->
+            when (request.url.host) {
+                "magnet.pics" -> respond(rscBody, HttpStatusCode.OK, jsonHeaders())
+                else -> respond("{}", HttpStatusCode.NotFound, jsonHeaders())
+            }
+        }
         application {
             routing {
-                installMagenetPicsRoutes(upstream, { SETTINGS }, template())
+                installMagenetPicsRoutes(mockClient, template())
             }
         }
 
@@ -135,49 +175,69 @@ class MagenetPicsProxyTest {
     }
 
     @Test
-    fun `preview route maps not found and invalid json`() = testApplication {
-        val upstream = HttpClient(MockEngine { request ->
-            if (request.url.encodedPath.endsWith(HASH)) {
-                respond("{}", HttpStatusCode.NotFound, jsonHeaders())
-            } else {
-                respond("not-json", HttpStatusCode.OK, jsonHeaders())
+    fun `preview route maps not found for missing hash`() = testApplication {
+        val mockClient = mockClient { request ->
+            when {
+                request.url.encodedPath.endsWith(HASH) ->
+                    respond("", HttpStatusCode.NotFound, jsonHeaders())
+
+                else ->
+                    respond("no-screenshots", HttpStatusCode.OK, jsonHeaders())
             }
-        }) {
-            install(ContentNegotiation) { jackson() }
         }
         application {
             routing {
-                installMagenetPicsRoutes(upstream, { SETTINGS }, template())
+                installMagenetPicsRoutes(mockClient, template())
             }
         }
 
         val missing = client.get("/previews/$HASH")
-        val broken = client.get("/previews/$OTHER_HASH")
+        val noScreenshots = client.get("/previews/$OTHER_HASH")
 
         assertEquals(HttpStatusCode.NotFound, missing.status)
         assertContains(missing.bodyAsText(), "没有找到预览图片")
-        assertEquals(HttpStatusCode.BadGateway, broken.status)
-        assertContains(broken.bodyAsText(), "预览服务暂不可用")
+        assertEquals(HttpStatusCode.NotFound, noScreenshots.status)
+        assertContains(noScreenshots.bodyAsText(), "没有找到预览图片")
+    }
+
+    @Test
+    fun `preview route returns bad gateway on upstream failure`() = testApplication {
+        val mockClient = mockClient { request ->
+            respond("", HttpStatusCode.InternalServerError, jsonHeaders())
+        }
+        application {
+            routing {
+                installMagenetPicsRoutes(mockClient, template())
+            }
+        }
+
+        val response = client.get("/previews/$HASH")
+
+        assertEquals(HttpStatusCode.BadGateway, response.status)
+        assertContains(response.bodyAsText(), "预览服务暂不可用")
     }
 
     @Test
     fun `image route validates ids and forwards image headers`() = testApplication {
         val bytes = byteArrayOf(1, 2, 3, 4)
-        val upstream = HttpClient(MockEngine { request ->
-            assertEquals("/api/images/$IMAGE_ID", request.url.encodedPath)
-            respond(
-                bytes,
-                HttpStatusCode.OK,
-                headersOf(
-                    HttpHeaders.ContentType to listOf(ContentType.Image.JPEG.toString()),
-                    HttpHeaders.CacheControl to listOf("public, max-age=86400, immutable"),
-                    HttpHeaders.ETag to listOf("\"image-etag\""),
-                ),
-            )
-        })
+        val mockClient = mockClient { request ->
+            if (request.url.host == "whatslink.info") {
+                respond(
+                    bytes,
+                    HttpStatusCode.OK,
+                    headersOf(
+                        HttpHeaders.ContentType to listOf(ContentType.Image.JPEG.toString()),
+                        HttpHeaders.CacheControl to listOf("public, max-age=86400, immutable"),
+                        HttpHeaders.ETag to listOf("\"image-etag\""),
+                    ),
+                )
+            } else {
+                respond("{}", HttpStatusCode.NotFound, jsonHeaders())
+            }
+        }
         application {
             routing {
-                installMagenetPicsRoutes(upstream, { SETTINGS }, template())
+                installMagenetPicsRoutes(mockClient, template())
             }
         }
 
@@ -192,12 +252,6 @@ class MagenetPicsProxyTest {
         assertEquals(bytes.toList(), image.body<ByteArray>().toList())
     }
 
-    private fun jsonClient(body: String): HttpClient = HttpClient(MockEngine {
-        respond(body, HttpStatusCode.OK, jsonHeaders())
-    }) {
-        install(ContentNegotiation) { jackson() }
-    }
-
     private fun template(): String = requireNotNull(
         javaClass.classLoader.getResource("magenet-pics.html"),
     ).readText()
@@ -206,8 +260,12 @@ class MagenetPicsProxyTest {
         const val HASH = "8a306fede64f96a02f7ccfdae778f9e91fa6f276"
         const val OTHER_HASH = "ce2242fd0afe62421f8644ccef4f3e0ad3e89875"
         const val IMAGE_ID = "3456f00ce768d4e28f7bf4ba7b15e88e"
-        val SETTINGS = ServiceSettings("localhost", 3100, "")
 
         fun jsonHeaders() = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+
+        fun mockClient(handler: MockRequestHandler): HttpClient =
+            HttpClient(MockEngine(handler)) {
+                install(ContentNegotiation) { jackson() }
+            }
     }
 }

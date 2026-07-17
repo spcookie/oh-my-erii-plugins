@@ -1,9 +1,6 @@
 package uesugi.plugin.randomapi
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import kotlin.test.*
 
 class RandomApiCoreTest {
     @Test
@@ -47,6 +44,37 @@ class RandomApiCoreTest {
     }
 
     @Test
+    fun `named arguments do not consume positional argument indexes`() {
+        val placeholders = listOf(
+            PlaceholderConfig(name = "keyword", source = "position", position = 0, required = true),
+            PlaceholderConfig(name = "token", source = "named", required = true),
+        )
+
+        val resolved = PlaceholderResolver.resolve(placeholders, listOf("token=abc", "white cat"))
+
+        assertEquals("white cat", resolved.values["keyword"])
+        assertEquals("abc", resolved.values["token"])
+    }
+
+    @Test
+    fun `LLM merge only fills allowed missing values and preserves user input`() {
+        val placeholders = listOf(
+            PlaceholderConfig(name = "keyword", required = true),
+            PlaceholderConfig(name = "style", required = true, llm = LlmPlaceholderConfig(enabled = true)),
+        )
+        val initial = PlaceholderResolver.resolve(placeholders, listOf("keyword=cat"))
+
+        val merged = PlaceholderResolver.mergeLlmValues(
+            placeholders,
+            initial,
+            mapOf("keyword" to "dog", "style" to "watercolor", "unknown" to "ignored"),
+        )
+
+        assertEquals(mapOf("keyword" to "cat", "style" to "watercolor"), merged.values)
+        assertTrue(merged.missingRequired.isEmpty())
+    }
+
+    @Test
     fun `renders url query headers and body placeholders`() {
         val action = ApiAction(
             name = "search",
@@ -65,6 +93,18 @@ class RandomApiCoreTest {
         assertEquals("white cat", request.query["q"])
         assertEquals("Bearer abc", request.headers["Authorization"])
         assertEquals(mapOf("prompt" to "white cat", "count" to 1), request.body)
+    }
+
+    @Test
+    fun `rendering fails instead of sending unresolved placeholders`() {
+        val action = ApiAction(
+            name = "search",
+            request = RequestConfig(url = "https://example.test/{keyword}"),
+        )
+
+        assertFailsWith<IllegalArgumentException> {
+            RequestRenderer.render(action, emptyMap())
+        }
     }
 
     @Test
@@ -88,6 +128,42 @@ class RandomApiCoreTest {
 
         assertEquals(listOf("hello"), result.texts)
         assertEquals(ResourceValue.Url("https://cdn.test/a.png"), result.resources.single())
+    }
+
+    @Test
+    fun `missing jsonpath is treated as an empty optional value`() {
+        val response = RenderedHttpResponse(
+            status = 200,
+            finalUrl = "https://example.test",
+            headers = emptyMap(),
+            contentType = "application/json",
+            body = """{"title":"hello"}""".toByteArray(),
+        )
+
+        val result = ResponseExtractor.extract(
+            ResponseConfig(type = ResponseType.JSON, textPaths = listOf("$.missing", "$.title")),
+            response,
+        )
+
+        assertEquals(listOf("hello"), result.texts)
+    }
+
+    @Test
+    fun `resource prefixes are parsed case insensitively`() {
+        val response = RenderedHttpResponse(
+            status = 200,
+            finalUrl = "https://example.test",
+            headers = emptyMap(),
+            contentType = "application/json",
+            body = """{"image":"BASE64://YWJj"}""".toByteArray(),
+        )
+
+        val result = ResponseExtractor.extract(
+            ResponseConfig(type = ResponseType.JSON, resourcePaths = listOf("$.image")),
+            response,
+        )
+
+        assertEquals(ResourceValue.Base64Data("YWJj"), result.resources.single())
     }
 
     @Test
@@ -120,5 +196,23 @@ class RandomApiCoreTest {
             RedirectResolver.nextUrl("https://example.test/old/path", 302, "/new/path"),
         )
         assertNull(RedirectResolver.nextUrl("https://example.test/old/path", 200, "/new/path"))
+    }
+
+    @Test
+    fun `config validation rejects ambiguous aliases and unsafe limits`() {
+        val request = RequestConfig(url = "https://example.test")
+        val duplicateAliases = RandomApiConfig(
+            actions = listOf(
+                ApiAction(name = "cat", aliases = listOf("pic"), request = request),
+                ApiAction(name = "dog", aliases = listOf("PIC"), request = request),
+            ),
+        )
+
+        assertFailsWith<IllegalArgumentException> {
+            RandomApiConfigValidator.validate(duplicateAliases)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            RandomApiConfigValidator.validate(RandomApiConfig(maxResponseBytes = 0))
+        }
     }
 }

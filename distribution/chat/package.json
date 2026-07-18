@@ -1,6 +1,6 @@
 {
   "name": "@omeps/chat",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "AI Chat plugin",
   "scripts": {
     "postinstall": "node postinstall.js"

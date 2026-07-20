@@ -92,7 +92,7 @@ private suspend fun getMusicUrl(songId: Long): String? {
     }
 }
 
-private suspend fun sendMusicCards(musicCards: List<MusicCardResult>): String? {
+private suspend fun sendMusicCards(musicCards: List<MusicCardResult>): String {
     val meta = useToolMeta().value
     val config = useConfig()
     val configKey = BotManage.getConfigKey(meta.botId)
@@ -101,7 +101,7 @@ private suspend fun sendMusicCards(musicCards: List<MusicCardResult>): String? {
     val token = cfg.getString("token")!!.let { config.findEnv(it)!! }
     val http = useHttp()
 
-    for (cardResult in musicCards) {
+    for ((id) in musicCards) {
         try {
             http.post("$httpUrl/send_msg") {
                 bearerAuth(token)
@@ -115,7 +115,7 @@ private suspend fun sendMusicCards(musicCards: List<MusicCardResult>): String? {
                                 "type" to "music",
                                 "data" to mapOf(
                                     "type" to "163",
-                                    "id" to cardResult.id
+                                    "id" to id
                                 )
                             )
                         )

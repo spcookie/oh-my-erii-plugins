@@ -80,7 +80,7 @@ class AnimalExtension : PassiveExtension<Animal>, CmdExtension<AnimalContext, An
 
     internal fun registerBotListener(botId: String) {
         if (!registeredBots.add(botId)) return
-        val bot = BotManage.getBot(botId) ?: return
+        val bot = BotManage.getBot(botId)
         bot.refBot.onGroupMessage { event ->
             if (!scope.isActive) return@onGroupMessage
             val groupMessages = processedMessages.computeIfAbsent(event.groupId) {

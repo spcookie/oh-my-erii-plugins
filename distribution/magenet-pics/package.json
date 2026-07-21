@@ -1,6 +1,6 @@
 {
   "name": "@omeps/magenet-pics",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Erii Magenet Pics plugin",
   "scripts": {
     "postinstall": "node postinstall.js"

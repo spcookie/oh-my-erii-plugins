@@ -31,7 +31,7 @@ class RandomApiCommand : CmdExtension<Unit, ArgParserHolder.Empty, RandomApiPlug
                 throw error
             } catch (error: Throwable) {
                 try {
-                    meta.sendText("random-api 调用失败，请稍后重试")
+                    meta.sendText("$cmd 调用失败，请稍后重试")
                 } catch (notificationError: CancellationException) {
                     throw notificationError
                 } catch (notificationError: Throwable) {

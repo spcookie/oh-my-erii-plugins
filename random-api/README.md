@@ -40,10 +40,10 @@ erii plugin refresh random-api
 
 对应关系：
 
-| 用户输入       | 解析结果                       |
-|------------|----------------------------|
-| `/api cat` | `cmd=api`，`action=cat`     |
-| `/猫图`      | 通过 alias 直接调用 `action=cat` |
+| 用户输入   | 解析结果                         |
+|------------|----------------------------------|
+| `/api cat` | `cmd=api`，`action=cat`          |
+| `/猫图`    | 通过 alias 直接调用 `action=cat` |
 | `/api`     | 显示 action 使用说明             |
 
 一个插件只有一个 `cmd`，但可以配置多个 action：
@@ -210,30 +210,30 @@ erii plugin refresh random-api
 
 ## 全局配置
 
-| 字段                   |          默认值 | 说明                    |
-|----------------------|-------------:|-----------------------|
-| `cmd`                | `random-api` | 一级命令名，不包含 `/`，不能包含空白  |
+| 字段                 |       默认值 | 说明                                   |
+|----------------------|-------------:|----------------------------------------|
+| `cmd`                | `random-api` | 一级命令名，不包含 `/`，不能包含空白   |
 | `timeout-ms`         |      `15000` | 单次连接、请求和读取超时，单位毫秒     |
 | `max-redirects`      |          `5` | API 请求和图片下载允许的最大重定向次数 |
-| `max-response-bytes` |   `10485760` | API 响应体大小上限           |
-| `max-resource-bytes` |   `10485760` | 单张图片大小上限              |
-| `max-resources`      |          `3` | 一次命令最多发送的图片数量         |
-| `max-text-chars`     |       `4000` | 一次命令最多发送的文本字符数        |
-| `actions`            |         `[]` | API action 列表         |
+| `max-response-bytes` |   `10485760` | API 响应体大小上限                     |
+| `max-resource-bytes` |   `10485760` | 单张图片大小上限                       |
+| `max-resources`      |          `3` | 一次命令最多发送的图片数量             |
+| `max-text-chars`     |       `4000` | 一次命令最多发送的文本字符数           |
+| `actions`            |         `[]` | API action 列表                        |
 
 `max-response-bytes` 和 `max-resource-bytes` 最大允许配置为 100 MiB。非 2xx HTTP 响应会被视为调用失败。
 
 ## Action 配置
 
-| 字段             | 必填 | 说明                                  |
-|----------------|----|-------------------------------------|
-| `name`         | 是  | action 名称，例如 `cat`；在 `/api cat` 中使用 |
-| `aliases`      | 否  | 直接调用该 action 的斜杠命令，例如 `/猫图`         |
-| `description`  | 否  | action 说明，也会作为 LLM 参数提取上下文          |
-| `placeholders` | 否  | 命令参数定义                              |
-| `request`      | 是  | HTTP 请求定义                           |
-| `response`     | 否  | 响应提取规则                              |
-| `send`         | 否  | 文本和图片发送规则                           |
+| 字段           | 必填 | 说明                                          |
+|----------------|------|-----------------------------------------------|
+| `name`         | 是   | action 名称，例如 `cat`；在 `/api cat` 中使用 |
+| `aliases`      | 否   | 直接调用该 action 的斜杠命令，例如 `/猫图`    |
+| `description`  | 否   | action 说明，也会作为 LLM 参数提取上下文      |
+| `placeholders` | 否   | 命令参数定义                                  |
+| `request`      | 是   | HTTP 请求定义                                 |
+| `response`     | 否   | 响应提取规则                                  |
+| `send`         | 否   | 文本和图片发送规则                            |
 
 action 名称不能重复；alias 不区分大小写且不能重复，也不能与一级 `cmd` 相同。
 
@@ -260,15 +260,15 @@ action 名称不能重复；alias 不区分大小写且不能重复，也不能�
 
 ### 占位符字段
 
-| 字段            | 默认值     | 说明                                        |
-|---------------|---------|-------------------------------------------|
-| `name`        | 无       | 占位符名称，只支持字母、数字、下划线和短横线，不能以数字开头            |
-| `description` | 空       | 参数说明，启用 LLM 时作为提取上下文                      |
-| `default`     | 无       | 没有输入值时使用的默认值                              |
-| `required`    | `false` | 是否必填                                      |
-| `source`      | `auto`  | 参数读取方式：`auto`、`named`、`position` 或 `rest` |
-| `position`    | 无       | 从 0 开始的位置参数索引                             |
-| `llm.enabled` | `false` | 缺少必填参数时是否使用 LLM 提取                        |
+| 字段          | 默认值  | 说明                                                         |
+|---------------|---------|--------------------------------------------------------------|
+| `name`        | 无      | 占位符名称，只支持字母、数字、下划线和短横线，不能以数字开头 |
+| `description` | 空      | 参数说明，启用 LLM 时作为提取上下文                          |
+| `default`     | 无      | 没有输入值时使用的默认值                                     |
+| `required`    | `false` | 是否必填                                                     |
+| `source`      | `auto`  | 参数读取方式：`auto`、`named`、`position` 或 `rest`          |
+| `position`    | 无      | 从 0 开始的位置参数索引                                      |
+| `llm.enabled` | `false` | 缺少必填参数时是否使用 LLM 提取                              |
 
 ### source 读取方式
 
@@ -382,17 +382,17 @@ LLM 只能填写当前缺失且允许 LLM 提取的占位符，不会覆盖用�
 
 ## Request 配置
 
-| 字段             | 默认值                | 说明                                            |
-|----------------|--------------------|-----------------------------------------------|
+| 字段           | 默认值             | 说明                                                 |
+|----------------|--------------------|------------------------------------------------------|
 | `method`       | `GET`              | 支持 `GET`、`POST`、`PUT`、`PATCH`、`DELETE`、`HEAD` |
-| `url`          | 无                  | 完整请求 URL；设置后优先于 `base-url` 和 `path`           |
-| `base-url`     | 无                  | API 基础 URL                                    |
-| `path`         | 无                  | 与 `base-url` 拼接的路径                            |
-| `headers`      | `{}`               | 请求头                                           |
-| `query`        | `{}`               | Query 参数                                      |
-| `body`         | 无                  | 字符串、对象或数组请求体                                  |
-| `content-type` | `application/json` | 请求体 Content-Type                              |
-| `use-proxy`    | `false`            | 是否使用 Erii 配置的代理 HTTP 客户端                      |
+| `url`          | 无                 | 完整请求 URL；设置后优先于 `base-url` 和 `path`      |
+| `base-url`     | 无                 | API 基础 URL                                         |
+| `path`         | 无                 | 与 `base-url` 拼接的路径                             |
+| `headers`      | `{}`               | 请求头                                               |
+| `query`        | `{}`               | Query 参数                                           |
+| `body`         | 无                 | 字符串、对象或数组请求体                             |
+| `content-type` | `application/json` | 请求体 Content-Type                                  |
+| `use-proxy`    | `false`            | 是否使用 Erii 配置的代理 HTTP 客户端                 |
 
 必须配置 `url`，或者同时使用 `base-url` 与可选的 `path`。
 
@@ -401,23 +401,23 @@ LLM 只能填写当前缺失且允许 LLM 提取的占位符，不会覆盖用�
 
 ## Response 配置
 
-| 字段               | 默认值               | 说明                                      |
-|------------------|-------------------|-----------------------------------------|
-| `type`           | `auto`            | `json`、`xml`、`text`、`resource` 或 `auto` |
-| `text-paths`     | `[]`              | 需要提取并发送的文本路径                            |
-| `resource-paths` | `[]`              | 需要提取并发送的图片 URL 或 Base64 路径              |
-| `resource-kind`  | `image`           | 当前只支持 `image`                           |
-| `empty-message`  | `没有从 API 返回可发送内容` | 没有提取到内容时发送的文本                           |
+| 字段             | 默认值                      | 说明                                        |
+|------------------|-----------------------------|---------------------------------------------|
+| `type`           | `auto`                      | `json`、`xml`、`text`、`resource` 或 `auto` |
+| `text-paths`     | `[]`                        | 需要提取并发送的文本路径                    |
+| `resource-paths` | `[]`                        | 需要提取并发送的图片 URL 或 Base64 路径     |
+| `resource-kind`  | `image`                     | 当前只支持 `image`                          |
+| `empty-message`  | `没有从 API 返回可发送内容` | 没有提取到内容时发送的文本                  |
 
 不同响应类型的路径规则：
 
-| type       | 提取方式                                        |
-|------------|---------------------------------------------|
-| `json`     | `text-paths` 和 `resource-paths` 使用 JSONPath |
-| `xml`      | `text-paths` 和 `resource-paths` 使用 XPath    |
-| `text`     | 不配置 `text-paths` 时发送完整文本；配置时使用 `$` 表示完整文本   |
-| `resource` | 未配置 `resource-paths` 时，将完整响应体作为图片           |
-| `auto`     | 根据响应 Content-Type 自动判断 JSON、XML、文本或资源       |
+| type       | 提取方式                                                        |
+|------------|-----------------------------------------------------------------|
+| `json`     | `text-paths` 和 `resource-paths` 使用 JSONPath                  |
+| `xml`      | `text-paths` 和 `resource-paths` 使用 XPath                     |
+| `text`     | 不配置 `text-paths` 时发送完整文本；配置时使用 `$` 表示完整文本 |
+| `resource` | 未配置 `resource-paths` 时，将完整响应体作为图片                |
+| `auto`     | 根据响应 Content-Type 自动判断 JSON、XML、文本或资源            |
 
 JSONPath 指向的可选字段不存在时会被忽略。JSON 或 XML 响应格式错误仍会导致调用失败。
 

@@ -36,6 +36,9 @@
     "actions[].send.resource.enabled": "Send extracted resources.",
     "actions[].send.order": "Send order, usually [\"text\", \"resource\"] or [\"resource\", \"text\"]."
   },
+  "__copy__": [
+    "actions"
+  ],
   "__value__": {
     "cmd": {
       "type": "string",

@@ -3,6 +3,7 @@ package uesugi.plugin.randomapi
 import ai.koog.prompt.dsl.prompt
 import ai.koog.prompt.executor.model.PromptExecutor
 import ai.koog.prompt.params.LLMParams
+import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.client.*
 import kotlinx.coroutines.CancellationException
 import org.pf4j.Extension
@@ -11,6 +12,8 @@ import uesugi.onebot.core.message.buildMessage
 import uesugi.onebot.sdk.client.api.sendGroupMsg
 import uesugi.spi.*
 import java.util.*
+
+private val log = KotlinLogging.logger {}
 
 @Extension(points = [AgentExtension::class])
 class RandomApiCommand : CmdExtension<Unit, ArgParserHolder.Empty, RandomApiPlugin> {
@@ -36,6 +39,12 @@ class RandomApiCommand : CmdExtension<Unit, ArgParserHolder.Empty, RandomApiPlug
                     throw notificationError
                 } catch (notificationError: Throwable) {
                     error.addSuppressed(notificationError)
+                }
+                val actionName = runCatching {
+                    CommandResolver.parse(meta.input.orEmpty(), this@RandomApiCommand.config)?.action?.name
+                }.getOrNull() ?: "unknown"
+                log.warn(error) {
+                    "Random API invocation failed (action=$actionName, group=${meta.groupId})"
                 }
                 throw error
             }

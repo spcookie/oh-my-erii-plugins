@@ -174,7 +174,9 @@
             <span class="value"><span th:text="${todayWords}">0</span><span class="unit">字</span></span></div>
         <div class="stat-item" th:if="${!isGroup}">
             <span class="label">群内排名</span>
-            <span class="rank-note" id="rankValue">群内<em><span th:text="${rank}">0</span></em> · 共 <span
+            <span class="rank-note" th:if="${excludedFromStats}">未参与统计</span>
+            <span class="rank-note" id="rankValue" th:unless="${excludedFromStats}">群内<em><span
+                    th:text="${rank}">0</span></em> · 共 <span
                     th:text="${totalUsers}">0</span> 人</span>
         </div>
         <div class="stat-item" th:if="${isGroup}">

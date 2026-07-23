@@ -120,6 +120,7 @@ private data class HeatmapData(
     val todayWords: Int,
     val rank: Int,
     val totalUsers: Int,
+    val excludedFromStats: Boolean,
     val startDate: String,
     val endDate: String,
     val isGroup: Boolean,
@@ -226,8 +227,13 @@ private suspend fun generateAndSendHeatmap(meta: Meta, isGroup: Boolean, targetU
     val groupId = meta.groupId
     val userId = targetUserId ?: meta.senderId ?: return
     val groupIdLong = groupId.toLong()
+    val excludedMemberIds = readExcludedMemberIds(useConfig()(), groupId)
 
-    val data = if (isGroup) loadGroupHeatmapData(meta.botId, groupId) else loadHeatmapData(meta.botId, groupId, userId)
+    val data = if (isGroup) {
+        loadGroupHeatmapData(meta.botId, groupId, excludedMemberIds)
+    } else {
+        loadHeatmapData(meta.botId, groupId, userId, excludedMemberIds)
+    }
 
     log.info { "Heatmap data loaded: totalWords=${data.totalWords}, days=${data.dailyCounts.size}, isGroup=$isGroup" }
 
@@ -281,8 +287,11 @@ private fun takeScreenshot(id: String): ByteArray? {
 
 private const val CACHE_KEYS_META = "heatmap:keys"
 
-private fun cacheKeyPersonal(groupId: String, userId: String) = "heatmap:p:$groupId:$userId"
-private fun cacheKeyGroup(groupId: String) = "heatmap:g:$groupId"
+private fun cacheKeyPersonal(groupId: String, userId: String, exclusionSignature: String) =
+    "heatmap:p:v2:$groupId:$userId:$exclusionSignature"
+
+private fun cacheKeyGroup(groupId: String, exclusionSignature: String) =
+    "heatmap:g:v2:$groupId:$exclusionSignature"
 
 private data class TimeWindow(
     val startLDT: LocalDateTime,
@@ -379,10 +388,16 @@ private suspend fun registerCacheKey(kv: Kv, key: String) {
     }
 }
 
-private suspend fun loadHeatmapData(botMark: String, groupId: String, userId: String): HeatmapData {
+private suspend fun loadHeatmapData(
+    botMark: String,
+    groupId: String,
+    userId: String,
+    excludedMemberIds: Set<String>
+): HeatmapData {
     val database = useDatabase()
     val kv = useKv()
-    val cacheKey = cacheKeyPersonal(groupId, userId)
+    val targetExcluded = userId in excludedMemberIds
+    val cacheKey = cacheKeyPersonal(groupId, userId, exclusionCacheSignature(excludedMemberIds))
     val window = timeWindow()
 
     val cached = kv.get(cacheKey)
@@ -395,6 +410,7 @@ private suspend fun loadHeatmapData(botMark: String, groupId: String, userId: St
                 val cachedUsers = deserializeCounts(parts[3])
 
                 val todayRecords = queryTodayRecords(database, botMark, groupId, window.endLDT)
+                    .withoutExcludedMembers(excludedMemberIds, HistoryRecord::userId)
 
                 val mergedDaily = cachedDaily.toMutableMap()
                 for (r in todayRecords.filter { it.userId == userId }) {
@@ -410,7 +426,7 @@ private suspend fun loadHeatmapData(botMark: String, groupId: String, userId: St
                 val totalWords = mergedDaily.values.sum()
                 val todayWords = mergedDaily[window.todayKey] ?: 0
                 val targetWords = mergedUsers[userId] ?: 0
-                val rank = mergedUsers.values.count { it > targetWords } + 1
+                val rank = if (targetExcluded) 0 else mergedUsers.values.count { it > targetWords } + 1
                 val nickname = todayRecords.lastOrNull { it.userId == userId }?.nick ?: cachedNickname
 
                 val cacheValue =
@@ -419,7 +435,7 @@ private suspend fun loadHeatmapData(botMark: String, groupId: String, userId: St
                 log.info { "Heatmap cache hit for $userId, loaded ${todayRecords.size} today records" }
 
                 return HeatmapData(
-                    nickname, mergedDaily, totalWords, todayWords, rank, mergedUsers.size,
+                    nickname, mergedDaily, totalWords, todayWords, rank, mergedUsers.size, targetExcluded,
                     "${window.startLDT.year}/${pad(window.startLDT.month.number)}",
                     "${window.endLDT.year}/${pad(window.endLDT.month.number)}", false,
                     monthRange(window.startLDT, window.endLDT)
@@ -431,6 +447,7 @@ private suspend fun loadHeatmapData(botMark: String, groupId: String, userId: St
     }
 
     val allRecords = queryHalfYearRecords(database, botMark, groupId, window)
+        .withoutExcludedMembers(excludedMemberIds, HistoryRecord::userId)
     val userRecords = allRecords.filter { it.userId == userId }
 
     val dailyCounts = userRecords.foldDailyCounts()
@@ -439,7 +456,7 @@ private suspend fun loadHeatmapData(botMark: String, groupId: String, userId: St
 
     val allUserWordCounts = allRecords.foldUserWordCounts()
     val targetWords = allUserWordCounts[userId] ?: 0
-    val rank = allUserWordCounts.values.count { it > targetWords } + 1
+    val rank = if (targetExcluded) 0 else allUserWordCounts.values.count { it > targetWords } + 1
     val totalUsers = allUserWordCounts.size
     val nickname = allRecords.lastOrNull { it.userId == userId }?.nick ?: "你"
 
@@ -454,17 +471,21 @@ private suspend fun loadHeatmapData(botMark: String, groupId: String, userId: St
     }
 
     return HeatmapData(
-        nickname, dailyCounts, totalWords, todayWords, rank, totalUsers,
+        nickname, dailyCounts, totalWords, todayWords, rank, totalUsers, targetExcluded,
         "${window.startLDT.year}/${pad(window.startLDT.month.number)}",
         "${window.endLDT.year}/${pad(window.endLDT.month.number)}", false,
         monthRange(window.startLDT, window.endLDT)
     )
 }
 
-private suspend fun loadGroupHeatmapData(botMark: String, groupId: String): HeatmapData {
+private suspend fun loadGroupHeatmapData(
+    botMark: String,
+    groupId: String,
+    excludedMemberIds: Set<String>
+): HeatmapData {
     val database = useDatabase()
     val kv = useKv()
-    val cacheKey = cacheKeyGroup(groupId)
+    val cacheKey = cacheKeyGroup(groupId, exclusionCacheSignature(excludedMemberIds))
     val window = timeWindow()
 
     val cached = kv.get(cacheKey)
@@ -476,6 +497,7 @@ private suspend fun loadGroupHeatmapData(botMark: String, groupId: String): Heat
                 val cachedDaily = deserializeCounts(parts[2])
 
                 val todayRecords = queryTodayRecords(database, botMark, groupId, window.endLDT)
+                    .withoutExcludedMembers(excludedMemberIds, HistoryRecord::userId)
 
                 val mergedDaily = cachedDaily.toMutableMap()
                 for (r in todayRecords) {
@@ -491,7 +513,7 @@ private suspend fun loadGroupHeatmapData(botMark: String, groupId: String): Heat
                 log.info { "Group heatmap cache hit for $groupId, loaded ${todayRecords.size} today records" }
 
                 return HeatmapData(
-                    "全群", mergedDaily, totalWords, todayWords, 0, totalUsers,
+                    "全群", mergedDaily, totalWords, todayWords, 0, totalUsers, false,
                     "${window.startLDT.year}/${pad(window.startLDT.month.number)}",
                     "${window.endLDT.year}/${pad(window.endLDT.month.number)}", true,
                     monthRange(window.startLDT, window.endLDT)
@@ -503,6 +525,7 @@ private suspend fun loadGroupHeatmapData(botMark: String, groupId: String): Heat
     }
 
     val allRecords = queryHalfYearRecords(database, botMark, groupId, window)
+        .withoutExcludedMembers(excludedMemberIds, HistoryRecord::userId)
 
     val dailyCounts = allRecords.foldDailyCounts()
     val totalWords = dailyCounts.values.sum()
@@ -518,7 +541,7 @@ private suspend fun loadGroupHeatmapData(botMark: String, groupId: String): Heat
     }
 
     return HeatmapData(
-        "全群", dailyCounts, totalWords, todayWords, 0, totalUsers,
+        "全群", dailyCounts, totalWords, todayWords, 0, totalUsers, false,
         "${window.startLDT.year}/${pad(window.startLDT.month.number)}",
         "${window.endLDT.year}/${pad(window.endLDT.month.number)}", true,
         monthRange(window.startLDT, window.endLDT)
@@ -548,6 +571,7 @@ private fun buildHtml(data: HeatmapData, scheme: ColorScheme): String {
         setVariable("isGroup", data.isGroup)
         setVariable("rank", data.rank)
         setVariable("totalUsers", data.totalUsers)
+        setVariable("excludedFromStats", data.excludedFromStats)
         setVariable("colors", colorsJson)
         setVariable("totalWeeks", data.totalWeeks)
         setVariable("dailyCounts", dailyCountsJson)

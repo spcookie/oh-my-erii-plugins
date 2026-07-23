@@ -1,0 +1,17 @@
+{
+  "__desc__": {
+    "__overall__": "聊天发言热力图与活跃排名。",
+    "excluded-members": "不参与字数累计、活跃人数和排名的群成员配置。",
+    "excluded-members[].group-id": "群 ID。",
+    "excluded-members[].member-ids": "在该群中排除的成员 ID 列表。"
+  },
+  "__copy__": [
+    "excluded-members"
+  ],
+  "__value__": {
+    "excluded-members": {
+      "type": "array",
+      "default": []
+    }
+  }
+}

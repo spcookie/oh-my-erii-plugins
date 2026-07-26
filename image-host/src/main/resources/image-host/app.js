@@ -1,7 +1,7 @@
 // ── Shared API module ────────────────────────────────────────────
 const ImageHost = (() => {
   const TOKEN = new URLSearchParams(location.search).get('token') || '';
-  const API_BASE = '{{BASE}}api/image-host/';
+  const API_BASE = '{{CONTEXT_PATH}}api/image-host/';
 
   // Auto-append token to all same-origin nav links
   document.addEventListener('DOMContentLoaded', () => {
@@ -90,7 +90,7 @@ const ImageHost = (() => {
       const res = await request(API_BASE + 'images/' + id + '/temp-url');
       if (!res.ok) throw new Error('Failed to get temp URL');
       const data = await res.json();
-      await navigator.clipboard.writeText(data.url);
+      await navigator.clipboard.writeText(new URL(data.url, location.origin).toString());
       toast('链接已复制');
     } catch (e) {
       // Fallback
@@ -98,7 +98,7 @@ const ImageHost = (() => {
         const res = await request(API_BASE + 'images/' + id + '/temp-url');
         const data = await res.json();
         const input = document.createElement('input');
-        input.value = data.url;
+        input.value = new URL(data.url, location.origin).toString();
         document.body.appendChild(input);
         input.select();
         document.execCommand('copy');

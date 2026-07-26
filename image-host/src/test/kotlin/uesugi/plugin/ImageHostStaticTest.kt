@@ -60,11 +60,41 @@ class ImageHostStaticTest {
         assertContains(css, "--font-sans")
         assertContains(css, "--radius-sm: 6px")
         assertContains(css, "--radius-md: 12px")
+        assertContains(css, "--grid-gap: 16px")
+        assertContains(css, ".gutter-sizer { width: var(--grid-gap); }")
+        assertContains(css, "margin-bottom: var(--grid-gap)")
         // Responsive
         assertContains(css, "@media")
         assertContains(css, "max-width: 640px")
         assertContains(css, "max-width: 768px")
         assertContains(css, "max-width: 1024px")
+        assertContains(css, ".grid-sizer { width: calc(50% - 6px); }")
+        assertContains(css, ".grid-item { width: calc(50% - 22px); }")
+        assertContains(css, ".gutter-sizer { width: 12px; }")
+    }
+
+    @Test
+    fun `mobile layout keeps masonry with two columns`() {
+        val html = readResource("image-host/index.html")
+
+        assertContains(html, "msnry = new Masonry(grid")
+        assertFalse(html.contains("msnry.destroy()"))
+        assertContains(html, "style.css?v=6")
+    }
+
+    @Test
+    fun `mobile cards fit one masonry column after grid padding`() {
+        for (viewportWidth in listOf(320.0, 390.0, 430.0, 640.0)) {
+            val contentWidth = viewportWidth - 32.0
+            val sizerWidth = contentWidth * 0.5 - 6.0
+            val absolutelyPositionedItemWidth = viewportWidth * 0.5 - 22.0
+            val masonryColumns = kotlin.math.floor(
+                (contentWidth + 12.0) / (sizerWidth + 12.0),
+            ).toInt()
+
+            assertEquals(sizerWidth, absolutelyPositionedItemWidth)
+            assertEquals(2, masonryColumns)
+        }
     }
 
     @Test
@@ -80,6 +110,25 @@ class ImageHostStaticTest {
         assertContains(js, "function randomImageUrl")
         assertContains(js, "function toast")
         assertContains(js, "TOKEN")
+    }
+
+    @Test
+    fun `browser resources use only the effective context path`() {
+        val clientResources = listOf(
+            readResource("image-host/index.html"),
+            readResource("image-host/upload.html"),
+            readResource("image-host/app.js"),
+        )
+
+        clientResources.forEach { source ->
+            assertContains(source, "{{CONTEXT_PATH}}")
+            assertFalse(source.contains("{{BASE}}"))
+
+            val rendered = source.replace("{{CONTEXT_PATH}}", "/plugin/i/")
+            assertContains(rendered, "/plugin/i/")
+            assertFalse(rendered.contains("http://"))
+            assertFalse(rendered.contains("https://"))
+        }
     }
 
     @Test

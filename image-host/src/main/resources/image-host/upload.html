@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Image Host — 上传</title>
-<link rel="stylesheet" href="{{BASE}}image-host/static/style.css?v=1">
+<link rel="stylesheet" href="{{CONTEXT_PATH}}image-host/static/style.css?v=6">
 </head>
 <body>
 <svg aria-hidden="true" style="display:none">
@@ -34,7 +34,7 @@
   <div class="upload-result" id="result"></div>
 </div>
 
-<script src="{{BASE}}image-host/static/app.js"></script>
+<script src="{{CONTEXT_PATH}}image-host/static/app.js"></script>
 <script>
 // ── State ──────────────────────────────────────────────────────
 const files = [];
@@ -125,7 +125,7 @@ document.getElementById('upload-btn').addEventListener('click', async () => {
      '</div>' +
     '<div class="result-summary">' +
       '<span class="result-count">' + success + ' 成功，' + fail + ' 失败</span>' +
-      '<a href="{{BASE}}image-host?token=' + ImageHost.TOKEN + '" class="btn btn-primary-sm">返回浏览</a>' +
+      '<a href="{{CONTEXT_PATH}}image-host?token=' + ImageHost.TOKEN + '" class="btn btn-primary-sm">返回浏览</a>' +
     '</div>';
   btn.disabled = false;
   files.length = 0;

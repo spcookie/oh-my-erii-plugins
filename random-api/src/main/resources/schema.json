@@ -8,69 +8,238 @@
     "max-resource-bytes": "Maximum size of each image resource in bytes.",
     "max-resources": "Maximum number of resources sent for one command.",
     "max-text-chars": "Maximum number of text characters sent for one command.",
-    "actions[].name": "Action name used by /random-api <action>.",
-    "actions[].aliases": "Slash command aliases that directly invoke the action.",
-    "actions[].description": "Human-readable action description and LLM extraction context.",
-    "actions[].request.method": "HTTP method: GET, POST, PUT, PATCH, DELETE.",
-    "actions[].request.base-url": "Base URL used with path when url is not set.",
-    "actions[].request.path": "Request path. Supports {placeholder}.",
-    "actions[].request.url": "Full request URL. Supports {placeholder}.",
-    "actions[].request.headers": "Header map. Values support {placeholder}.",
-    "actions[].request.query": "Query map. Values support {placeholder}.",
-    "actions[].request.body": "Request body string, object, or array. String values support {placeholder}.",
-    "actions[].request.content-type": "Body content type.",
-    "actions[].request.use-proxy": "Use the plugin proxy HTTP client.",
-    "actions[].placeholders[].name": "Placeholder name.",
-    "actions[].placeholders[].description": "Placeholder description for missing-argument prompts.",
-    "actions[].placeholders[].default": "Default value.",
-    "actions[].placeholders[].required": "Whether this placeholder is required.",
-    "actions[].placeholders[].source": "auto, named, position, or rest.",
-    "actions[].placeholders[].position": "Zero-based positional argument index after action.",
-    "actions[].placeholders[].llm.enabled": "Use LLM extraction when command args do not provide this placeholder.",
-    "actions[].response.type": "json, xml, text, resource, or auto.",
-    "actions[].response.text-paths": "JSONPath or XPath expressions for extracted text.",
-    "actions[].response.resource-paths": "JSONPath or XPath expressions for image/resource URLs or base64 data.",
-    "actions[].response.resource-kind": "Resource type. Currently image is supported.",
-    "actions[].response.empty-message": "Message sent when no extractable content is found.",
-    "actions[].send.text.enabled": "Send extracted text.",
-    "actions[].send.resource.enabled": "Send extracted resources.",
-    "actions[].send.order": "Send order, usually [\"text\", \"resource\"] or [\"resource\", \"text\"]."
+    "actions.*.name": "Action name used by /random-api <action>.",
+    "actions.*.aliases": "Slash command aliases that directly invoke the action.",
+    "actions.*.description": "Human-readable action description and LLM extraction context.",
+    "actions.*.request.method": "HTTP method: GET, POST, PUT, PATCH, DELETE, or HEAD.",
+    "actions.*.request.base-url": "Base URL used with path when url is not set.",
+    "actions.*.request.path": "Request path. Supports {placeholder}.",
+    "actions.*.request.url": "Full request URL. Supports {placeholder}.",
+    "actions.*.request.headers": "Header map. Values support {placeholder}.",
+    "actions.*.request.query": "Query map. Values support {placeholder}.",
+    "actions.*.request.body": "Request body string, object, or array. String values support {placeholder}.",
+    "actions.*.request.content-type": "Body content type.",
+    "actions.*.request.use-proxy": "Use the plugin proxy HTTP client.",
+    "actions.*.placeholders.*.name": "Placeholder name.",
+    "actions.*.placeholders.*.description": "Placeholder description for missing-argument prompts.",
+    "actions.*.placeholders.*.default": "Default value.",
+    "actions.*.placeholders.*.required": "Whether this placeholder is required.",
+    "actions.*.placeholders.*.source": "auto, named, position, or rest.",
+    "actions.*.placeholders.*.position": "Zero-based positional argument index after action.",
+    "actions.*.placeholders.*.llm.enabled": "Use LLM extraction when command args do not provide this placeholder.",
+    "actions.*.response.type": "json, xml, text, resource, or auto.",
+    "actions.*.response.text-paths": "JSONPath or XPath expressions for extracted text.",
+    "actions.*.response.resource-paths": "JSONPath or XPath expressions for image/resource URLs or base64 data.",
+    "actions.*.response.resource-kind": "Resource type. Currently image is supported.",
+    "actions.*.response.empty-message": "Message sent when no extractable content is found.",
+    "actions.*.send.text.enabled": "Send extracted text.",
+    "actions.*.send.resource.enabled": "Send extracted resources.",
+    "actions.*.send.order": "Send order, usually [\"text\", \"resource\"] or [\"resource\", \"text\"]."
   },
   "__copy__": [
-    "actions"
+    "actions",
+    "actions.*.placeholders"
   ],
+  "__enum__": {
+    "actions.*.request.method": [
+      "GET",
+      "POST",
+      "PUT",
+      "PATCH",
+      "DELETE",
+      "HEAD"
+    ],
+    "actions.*.placeholders.*.source": [
+      "auto",
+      "named",
+      "position",
+      "rest"
+    ],
+    "actions.*.response.type": [
+      "auto",
+      "json",
+      "xml",
+      "text",
+      "resource"
+    ],
+    "actions.*.response.resource-kind": [
+      "image"
+    ]
+  },
   "__value__": {
     "cmd": {
       "type": "string",
       "default": "random-api"
     },
     "timeout-ms": {
-      "type": "int",
+      "type": "number",
       "default": 15000
     },
     "max-redirects": {
-      "type": "int",
+      "type": "number",
       "default": 5
     },
     "max-response-bytes": {
-      "type": "int",
+      "type": "number",
       "default": 10485760
     },
     "max-resource-bytes": {
-      "type": "int",
+      "type": "number",
       "default": 10485760
     },
     "max-resources": {
-      "type": "int",
+      "type": "number",
       "default": 3
     },
     "max-text-chars": {
-      "type": "int",
+      "type": "number",
       "default": 4000
     },
     "actions": {
       "type": "array",
       "default": []
+    },
+    "actions.*": {
+      "type": "object"
+    },
+    "actions.*.name": {
+      "type": "string",
+      "default": ""
+    },
+    "actions.*.aliases": {
+      "type": "array",
+      "default": []
+    },
+    "actions.*.description": {
+      "type": "string",
+      "default": ""
+    },
+    "actions.*.request": {
+      "type": "object"
+    },
+    "actions.*.request.method": {
+      "type": "string",
+      "default": "GET"
+    },
+    "actions.*.request.base-url": {
+      "type": "string",
+      "nullable": true,
+      "default": ""
+    },
+    "actions.*.request.path": {
+      "type": "string",
+      "nullable": true,
+      "default": ""
+    },
+    "actions.*.request.url": {
+      "type": "string",
+      "nullable": true,
+      "default": ""
+    },
+    "actions.*.request.headers": {
+      "type": "object",
+      "default": {}
+    },
+    "actions.*.request.query": {
+      "type": "object",
+      "default": {}
+    },
+    "actions.*.request.body": {
+      "nullable": true
+    },
+    "actions.*.request.content-type": {
+      "type": "string",
+      "default": "application/json"
+    },
+    "actions.*.request.use-proxy": {
+      "type": "boolean",
+      "default": false
+    },
+    "actions.*.placeholders": {
+      "type": "array",
+      "default": []
+    },
+    "actions.*.placeholders.*": {
+      "type": "object"
+    },
+    "actions.*.placeholders.*.name": {
+      "type": "string",
+      "default": ""
+    },
+    "actions.*.placeholders.*.description": {
+      "type": "string",
+      "default": ""
+    },
+    "actions.*.placeholders.*.default": {
+      "type": "string",
+      "nullable": true,
+      "default": ""
+    },
+    "actions.*.placeholders.*.required": {
+      "type": "boolean",
+      "default": false
+    },
+    "actions.*.placeholders.*.source": {
+      "type": "string",
+      "default": "auto"
+    },
+    "actions.*.placeholders.*.position": {
+      "type": "number",
+      "nullable": true
+    },
+    "actions.*.placeholders.*.llm": {
+      "type": "object"
+    },
+    "actions.*.placeholders.*.llm.enabled": {
+      "type": "boolean",
+      "default": false
+    },
+    "actions.*.response": {
+      "type": "object"
+    },
+    "actions.*.response.type": {
+      "type": "string",
+      "default": "auto"
+    },
+    "actions.*.response.text-paths": {
+      "type": "array",
+      "default": []
+    },
+    "actions.*.response.resource-paths": {
+      "type": "array",
+      "default": []
+    },
+    "actions.*.response.resource-kind": {
+      "type": "string",
+      "default": "image"
+    },
+    "actions.*.response.empty-message": {
+      "type": "string",
+      "default": "没有从 API 返回可发送内容"
+    },
+    "actions.*.send": {
+      "type": "object"
+    },
+    "actions.*.send.text": {
+      "type": "object"
+    },
+    "actions.*.send.text.enabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "actions.*.send.resource": {
+      "type": "object"
+    },
+    "actions.*.send.resource.enabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "actions.*.send.order": {
+      "type": "array",
+      "default": [
+        "text",
+        "resource"
+      ]
     }
   }
 }

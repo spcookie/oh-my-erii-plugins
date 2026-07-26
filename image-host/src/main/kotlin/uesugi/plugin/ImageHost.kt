@@ -128,13 +128,13 @@ suspend fun onLoad() {
 
     val server = useServer()
     server.registerPrefix("i")
-    val baseUrl = "${server.contextUrl}".trimEnd('/') + "/"
+    val contextPath = server.contextUrl.build().encodedPath.trimEnd('/') + "/"
 
     val pluginConfig = useConfig()
 
     // 4. Register routes
     server.route {
-        registerRoutes(pluginConf, pluginConfig, baseUrl)
+        registerRoutes(pluginConf, pluginConfig, contextPath)
     }
 
     // 5. Schedule orphan blob cleanup (non-suspend lambda wrapping)
@@ -170,14 +170,14 @@ private fun formatSize(bytes: Long): String = when {
     else -> "${"%.1f".format(bytes / 1048576.0)} MB"
 }
 
-private fun KtorRoute.registerRoutes(conf: PluginConf, pluginConfig: PluginConfig, baseUrl: String) {
+private fun KtorRoute.registerRoutes(conf: PluginConf, pluginConfig: PluginConfig, contextPath: String) {
     // Static pages
     get("/image-host") {
         if (!checkAuth(call)) {
             call.respondText("Unauthorized", status = HttpStatusCode.Unauthorized)
             return@get
         }
-        call.respondText(indexHtml.replace("{{BASE}}", baseUrl), ContentType.Text.Html)
+        call.respondText(indexHtml.replace("{{CONTEXT_PATH}}", contextPath), ContentType.Text.Html)
     }
     get("/image-host/upload") {
         if (!checkAuth(call)) {
@@ -185,7 +185,7 @@ private fun KtorRoute.registerRoutes(conf: PluginConf, pluginConfig: PluginConfi
             return@get
         }
         call.respondText(
-            uploadHtml.replace("{{BASE}}", baseUrl)
+            uploadHtml.replace("{{CONTEXT_PATH}}", contextPath)
                 .replace("{{MAX_SIZE}}", formatSize(conf.maxSize))
                 .replace(
                     "{{ALLOWED_TYPES}}",
@@ -207,7 +207,7 @@ private fun KtorRoute.registerRoutes(conf: PluginConf, pluginConfig: PluginConfi
         }
         if (path.endsWith(".js") || path.endsWith(".css")) {
             val text = pluginConfig.readResource(resourcePath).reader().readText()
-            call.respondText(text.replace("{{BASE}}", baseUrl), ct)
+            call.respondText(text.replace("{{CONTEXT_PATH}}", contextPath), ct)
         } else {
             call.respondBytes(pluginConfig.readResource(resourcePath).readBytes(), ct)
         }
@@ -389,7 +389,7 @@ private fun KtorRoute.registerRoutes(conf: PluginConf, pluginConfig: PluginConfi
             ExpireStrategy.AFTER_WRITE
         )
         call.respondText(
-            buildJsonObject { put("url", "${baseUrl}t/image-host/$tempUuid") }.toString(),
+            buildJsonObject { put("url", "${contextPath}t/image-host/$tempUuid") }.toString(),
             ContentType.Application.Json
         )
     }
@@ -456,7 +456,7 @@ private fun KtorRoute.registerRoutes(conf: PluginConf, pluginConfig: PluginConfi
             conf.tempUrlTtl.seconds,
             ExpireStrategy.AFTER_WRITE
         )
-        call.response.header(HttpHeaders.Location, "${baseUrl}t/image-host/$tempUuid")
+        call.response.header(HttpHeaders.Location, "${contextPath}t/image-host/$tempUuid")
         call.respond(HttpStatusCode.Found)
     }
 

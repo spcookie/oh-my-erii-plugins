@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Image Host — 浏览</title>
-<link rel="stylesheet" href="{{BASE}}image-host/static/style.css?v=1">
+<link rel="stylesheet" href="{{CONTEXT_PATH}}image-host/static/style.css?v=6">
 </head>
 <body>
 <svg aria-hidden="true" style="display:none">
@@ -25,14 +25,14 @@
     <option value="filename:desc">文件名 Z-A</option>
   </select>
   <button class="btn" onclick="copyRandomUrl()" title="复制随机图片API地址"><svg class="icon" width="16" height="16"><use href="#icon-random"/></svg> 随机</button>
-  <a href="{{BASE}}image-host/upload" class="btn btn-primary-sm"><svg class="icon" width="16" height="16"><use href="#icon-upload"/></svg> 上传</a>
+  <a href="{{CONTEXT_PATH}}image-host/upload" class="btn btn-primary-sm"><svg class="icon" width="16" height="16"><use href="#icon-upload"/></svg> 上传</a>
 </div>
 
 <div class="grid" id="grid"><div class="grid-sizer"></div><div class="gutter-sizer"></div></div>
 <div class="sentinel" id="sentinel"></div>
 <div class="empty-state" id="empty" style="display:none">
   <p>还没有图片</p>
-  <button class="btn btn-primary" onclick="location.href='{{BASE}}image-host/upload?token=' + ImageHost.TOKEN">
+  <button class="btn btn-primary" onclick="location.href='{{CONTEXT_PATH}}image-host/upload?token=' + ImageHost.TOKEN">
             <svg class="icon" width="16" height="16"><use href="#icon-upload"/></svg> 去上传</button>
     </div>
 
@@ -58,8 +58,8 @@
   </div>
 </div>
 
-<script src="{{BASE}}image-host/static/masonry.pkgd.min.js"></script>
-<script src="{{BASE}}image-host/static/app.js"></script>
+<script src="{{CONTEXT_PATH}}image-host/static/masonry.pkgd.min.js"></script>
+<script src="{{CONTEXT_PATH}}image-host/static/app.js"></script>
 <script>
 // ── Page state ──────────────────────────────────────────────────
 let cursor = null;
@@ -131,7 +131,7 @@ async function loadMore() {
       div.dataset.id = item.id;
       const downloadUrl = ImageHost.downloadUrl(item.id);
       div.innerHTML = `
-        <img data-src="{{BASE}}api/image-host/images/${item.id}/download?token=${ImageHost.TOKEN}"
+        <img data-src="{{CONTEXT_PATH}}api/image-host/images/${item.id}/download?token=${ImageHost.TOKEN}"
              alt="${he(item.originalName)}" style="background:var(--hairline);min-height:100px">
         <div class="grid-item-info">
           <span class="grid-item-name">${he(item.originalName)}</span>
@@ -174,7 +174,7 @@ async function showMeta(id) {
     const data = await ImageHost.getMeta(id);
     const body = document.getElementById('modal-body');
     body.innerHTML = `
-      <img src="{{BASE}}api/image-host/images/${id}/download?token=${ImageHost.TOKEN}" alt="${he(data.originalName)}">
+      <img src="{{CONTEXT_PATH}}api/image-host/images/${id}/download?token=${ImageHost.TOKEN}" alt="${he(data.originalName)}">
       <div class="meta-row"><span class="meta-label">文件名</span><span class="meta-value">${he(data.filename)}</span></div>
       <div class="meta-row"><span class="meta-label">原始文件名</span><span class="meta-value">${he(data.originalName)}</span></div>
       <div class="meta-row"><span class="meta-label">类型</span><span class="meta-value">${he(data.contentType)}</span></div>

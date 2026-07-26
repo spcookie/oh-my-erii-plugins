@@ -2,15 +2,7 @@
   "name": "oh-my-erii-plugins-distribution",
   "private": true,
   "workspaces": [
-    "animal",
-    "chat",
-    "chat-heatmap",
-    "lolisuki",
-    "net-ease-music",
-    "qq-face",
-    "rollpig",
-    "magenet-pics",
-    "random-api"
+    "./*"
   ],
   "author": "spcookie",
   "license": "MIT",

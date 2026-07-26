@@ -81,7 +81,7 @@ private suspend fun ensureServerRoute() {
     val server = useServer()
     synchronized(serverRouteLock) {
         if (serverRouteReady) return
-        serverBaseUrl = server.url.buildString()
+        serverBaseUrl = server.contextUrl.buildString()
         server.route {
             val loader = pluginClassLoader
             get("/static/d3.v7.min.js") {

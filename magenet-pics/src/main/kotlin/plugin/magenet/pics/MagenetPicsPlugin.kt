@@ -61,7 +61,7 @@ suspend fun pics(meta: Meta, args: List<String>) {
                 .bufferedReader(Charsets.UTF_8)
                 .use { it.readText() }
             ensureServerRoutes(server, http, template)
-            val publicUrl = buildPublicPreviewUrl(settings.externalUrl, server.url, hash)
+            val publicUrl = buildPublicPreviewUrl(settings.externalUrl, server.contextUrl, hash)
             sendPreviewLink(meta, publicUrl)
         }
     }

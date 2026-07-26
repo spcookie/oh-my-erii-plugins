@@ -1,6 +1,8 @@
 package uesugi.plugin
 
 import com.typesafe.config.ConfigFactory
+import java.io.ByteArrayInputStream
+import java.io.IOException
 import kotlin.test.*
 
 class ImageHostUtilTest {
@@ -53,6 +55,22 @@ class ImageHostUtilTest {
         assertEquals("application/octet-stream", detectMimeType(ByteArray(0)))
     }
 
+    @Test
+    fun `size limited stream allows payload exactly at limit`() {
+        val stream = SizeLimitedInputStream(ByteArrayInputStream(ByteArray(8)), 8)
+
+        assertEquals(8, stream.readBytes().size)
+        assertEquals(8, stream.bytesRead)
+    }
+
+    @Test
+    fun `size limited stream rejects payload over limit while streaming`() {
+        val stream = SizeLimitedInputStream(ByteArrayInputStream(ByteArray(9)), 8)
+
+        assertFailsWith<IOException> { stream.readBytes() }
+        assertTrue(stream.bytesRead > 8)
+    }
+
     // ── MIME to extension mapping ───────────────────────────────
 
     @Test
@@ -98,6 +116,7 @@ class ImageHostUtilTest {
             upload {
                 allowed-types = ["image/png", "image/jpeg"]
                 max-size = 5242880
+                max-concurrency = 4
             }
             temp-url {
                 ttl = 600
@@ -107,6 +126,7 @@ class ImageHostUtilTest {
         assertEquals("my-secret-token", conf.getString("token"))
         assertEquals(listOf("image/png", "image/jpeg"), conf.getStringList("upload.allowed-types"))
         assertEquals(5242880L, conf.getLong("upload.max-size"))
+        assertEquals(4, conf.getInt("upload.max-concurrency"))
         assertEquals(600L, conf.getLong("temp-url.ttl"))
     }
 

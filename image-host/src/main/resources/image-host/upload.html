@@ -20,7 +20,7 @@
   <div class="drop-zone" id="drop-zone">
     <div class="drop-zone-icon"><svg class="icon" width="16" height="16"><use href="#icon-upload"/></svg></div>
     <div class="drop-zone-text">拖拽图片到此处或点击选择</div>
-    <div class="drop-zone-hint">支持 {{ALLOWED_TYPES}}，单文件最大 {{MAX_SIZE}}</div>
+    <div class="drop-zone-hint">支持 {{ALLOWED_TYPES}}，单文件最大 {{MAX_SIZE}}，同时最多上传 {{UPLOAD_CONCURRENCY}} 张</div>
     <input type="file" id="file-input" accept="image/*" multiple>
   </div>
 
@@ -29,6 +29,10 @@
   <div class="upload-actions" id="actions" style="display:none">
     <button class="btn btn-primary" id="upload-btn">上传图片</button>
     <span id="file-count" style="font-size:13px;color:var(--mute)"></span>
+    <span class="upload-loading" id="upload-loading" hidden>
+      <span class="loading-spinner" aria-hidden="true"></span>
+      <span id="upload-progress" aria-live="polite"></span>
+    </span>
   </div>
 
   <div class="upload-result" id="result"></div>
@@ -38,12 +42,16 @@
 <script>
 // ── State ──────────────────────────────────────────────────────
 const files = [];
+const MAX_FILES = 50;
+const UPLOAD_CONCURRENCY = {{UPLOAD_CONCURRENCY}};
+let uploading = false;
+let uploadCompleted = 0;
 
 // ── Drop zone ──────────────────────────────────────────────────
 const dropZone = document.getElementById('drop-zone');
 const fileInput = document.getElementById('file-input');
 
-dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('click', () => { if (!uploading) fileInput.click(); });
 fileInput.addEventListener('change', () => addFiles(fileInput.files));
 
 dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('drag-over'); });
@@ -56,11 +64,20 @@ dropZone.addEventListener('drop', (e) => {
 
 // ── Add files ──────────────────────────────────────────────────
 function addFiles(fileList) {
+  if (uploading) return;
+  let rejected = 0;
   for (const f of fileList) {
     if (!f.type.startsWith('image/')) continue;
-    const entry = { file: f, error: null };
-    if (files.length < 50) files.push(entry); // max 50
+    if (files.length >= MAX_FILES) { rejected++; continue; }
+    files.push({
+      file: f,
+      error: null,
+      status: 'pending',
+      progress: 0,
+      previewUrl: URL.createObjectURL(f)
+    });
   }
+  if (rejected > 0) ImageHost.toast('一次最多选择 ' + MAX_FILES + ' 张图片');
   renderPreview();
 }
 
@@ -71,46 +88,108 @@ function renderPreview() {
   const countEl = document.getElementById('file-count');
   container.innerHTML = '';
 
-  if (files.length === 0) { actions.style.display = 'none'; return; }
+  if (files.length === 0) { actions.style.display = 'none'; updateUploadControls(); return; }
   actions.style.display = 'flex';
-  countEl.textContent = files.length + ' 张图片待上传';
+  countEl.textContent = uploading ? '' : files.length + ' 张图片待上传';
 
   files.forEach((entry, i) => {
-    const url = URL.createObjectURL(entry.file);
     const div = document.createElement('div');
     div.className = 'preview-item' + (entry.error ? ' error' : '');
+    div.dataset.index = i;
+    const state = entry.status === 'uploading'
+      ? `<div class="preview-item-loading"><span class="loading-spinner"></span><span>${entry.progress}%</span><div class="preview-progress"><span style="width:${entry.progress}%"></span></div></div>`
+      : entry.status === 'success'
+        ? '<div class="preview-item-state success">已上传</div>'
+        : entry.status === 'error'
+          ? '<div class="preview-item-state fail">上传失败</div>'
+          : '';
     div.innerHTML = `
-      <img src="${url}" alt="${he(entry.file.name)}">
-      <button class="preview-item-remove" onclick="removeFile(${i})"><svg class="icon" width="16" height="16"><use href="#icon-close"/></svg></button>
+      <img src="${entry.previewUrl}" alt="${he(entry.file.name)}">
+      <button class="preview-item-remove" onclick="removeFile(${i})" ${uploading ? 'disabled' : ''}><svg class="icon" width="16" height="16"><use href="#icon-close"/></svg></button>
+      ${state}
       <div class="preview-item-name">${he(entry.file.name)}</div>
       <div class="preview-item-size">${ImageHost.formatSize(entry.file.size)}</div>
       ${entry.error ? '<div class="preview-item-error">' + he(entry.error) + '</div>' : ''}`;
     container.appendChild(div);
   });
+  updateUploadControls();
 }
 
-function removeFile(i) { files.splice(i, 1); renderPreview(); }
+function removeFile(i) {
+  if (uploading) return;
+  URL.revokeObjectURL(files[i].previewUrl);
+  files.splice(i, 1);
+  renderPreview();
+}
+
+function updateUploadControls() {
+  const btn = document.getElementById('upload-btn');
+  const loading = document.getElementById('upload-loading');
+  const progress = document.getElementById('upload-progress');
+  btn.disabled = uploading;
+  btn.textContent = uploading ? '上传中…' : '上传图片';
+  loading.hidden = !uploading;
+  progress.textContent = uploading ? uploadCompleted + ' / ' + files.length : '';
+  dropZone.classList.toggle('is-loading', uploading);
+  fileInput.disabled = uploading;
+}
+
+function updateEntryProgress(index, loaded, total) {
+  const entry = files[index];
+  if (!entry || total <= 0) return;
+  entry.progress = Math.min(100, Math.round(loaded * 100 / total));
+  const card = document.querySelector(`.preview-item[data-index="${index}"]`);
+  if (!card) return;
+  const label = card.querySelector('.preview-item-loading > span:nth-child(2)');
+  const bar = card.querySelector('.preview-progress span');
+  if (label) label.textContent = entry.progress + '%';
+  if (bar) bar.style.width = entry.progress + '%';
+}
 
 // ── Upload ─────────────────────────────────────────────────────
 document.getElementById('upload-btn').addEventListener('click', async () => {
+  if (uploading || files.length === 0) return;
   const result = document.getElementById('result');
-  const btn = document.getElementById('upload-btn');
   result.innerHTML = '';
-  btn.disabled = true;
+  uploading = true;
+  uploadCompleted = 0;
+  files.forEach(entry => { entry.status = 'pending'; entry.progress = 0; entry.error = null; });
+  renderPreview();
 
   let success = 0, fail = 0;
-  const items = [];
+  const items = new Array(files.length);
+  let nextIndex = 0;
 
-   for (const entry of files) {
-     try {
-       const resp = await ImageHost.upload(entry.file);
-       success++;
-       items.push({ ok: true, name: entry.file.name, status: '已上传', id: resp.id });
-     } catch (e) {
-       fail++;
-       items.push({ ok: false, name: entry.file.name, status: he(e.message) });
-     }
-   }
+  async function uploadWorker() {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= files.length) return;
+      const entry = files[index];
+      entry.status = 'uploading';
+      renderPreview();
+      try {
+        const resp = await ImageHost.upload(
+          entry.file,
+          (loaded, total) => updateEntryProgress(index, loaded, total)
+        );
+        success++;
+        entry.status = 'success';
+        entry.progress = 100;
+        items[index] = { ok: true, name: entry.file.name, status: '已上传', id: resp.id };
+      } catch (e) {
+        fail++;
+        entry.status = 'error';
+        entry.error = e.message || '上传失败';
+        items[index] = { ok: false, name: entry.file.name, status: entry.error };
+      } finally {
+        uploadCompleted++;
+        renderPreview();
+      }
+    }
+  }
+
+  const workerCount = Math.min(UPLOAD_CONCURRENCY, files.length);
+  await Promise.all(Array.from({ length: workerCount }, () => uploadWorker()));
 
    result.innerHTML =
      '<div class="result-list">' +
@@ -127,7 +206,8 @@ document.getElementById('upload-btn').addEventListener('click', async () => {
       '<span class="result-count">' + success + ' 成功，' + fail + ' 失败</span>' +
       '<a href="{{CONTEXT_PATH}}image-host?token=' + ImageHost.TOKEN + '" class="btn btn-primary-sm">返回浏览</a>' +
     '</div>';
-  btn.disabled = false;
+  uploading = false;
+  files.forEach(entry => URL.revokeObjectURL(entry.previewUrl));
   files.length = 0;
   renderPreview();
 });

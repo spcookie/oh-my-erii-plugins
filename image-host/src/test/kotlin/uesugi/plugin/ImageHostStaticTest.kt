@@ -46,6 +46,10 @@ class ImageHostStaticTest {
         assertContains(html, "preview")
         assertContains(html, "addFiles")
         assertContains(html, "ImageHost.upload")
+        assertContains(html, "UPLOAD_CONCURRENCY")
+        assertContains(html, "uploadWorker")
+        assertContains(html, "upload-loading")
+        assertContains(html, "preview-item-loading")
         assertContains(html, "<meta name=\"viewport\"")
     }
 
@@ -145,6 +149,7 @@ class ImageHostStaticTest {
         assertContains(json, "upload")
         assertContains(json, "allowed-types")
         assertContains(json, "max-size")
+        assertContains(json, "max-concurrency")
         assertContains(json, "temp-url")
         assertContains(json, "ttl")
     }
@@ -156,6 +161,7 @@ class ImageHostStaticTest {
         assertContains(schema, "__value__")
         assertContains(schema, "token")
         assertContains(schema, "upload")
+        assertContains(schema, "upload.max-concurrency")
         assertContains(schema, "temp-url")
     }
 

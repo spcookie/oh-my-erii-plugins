@@ -9,6 +9,7 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.serialization.json.*
 import okio.Path.Companion.toPath
 import org.jetbrains.exposed.v1.core.*
@@ -18,6 +19,10 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import uesugi.spi.*
 import uesugi.spi.annotation.*
 import java.io.ByteArrayInputStream
+import java.io.FilterInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.SequenceInputStream
 import java.util.*
 import javax.imageio.ImageIO
 import kotlin.time.Clock
@@ -34,9 +39,12 @@ private lateinit var uploadHtml: String
 private lateinit var db: Database
 private lateinit var blob: Blob
 private lateinit var mem: Mem
+private var uploadSemaphore = Semaphore(3)
 private const val TEMP_TOKEN_PREFIX = "temp-token:"
 private const val SCHEDULER_JOB_ID = "image-host.orphan-cleanup"
 private const val DEFAULT_LIMIT = 24
+private const val DEFAULT_UPLOAD_CONCURRENCY = 3
+private const val MIME_HEADER_SIZE = 32
 
 // ── Exposed Table ───────────────────────────────────────────────
 object ImageTable : Table("image_host_images") {
@@ -82,6 +90,7 @@ private data class PluginConf(
     val token: String?,
     val allowedTypes: List<String>,
     val maxSize: Long,
+    val maxConcurrency: Int,
     val tempUrlTtl: Long,
 )
 
@@ -92,6 +101,11 @@ private suspend fun loadConfig(): PluginConf {
         token = config.findEnv(conf.getString("token")),
         allowedTypes = conf.getStringList("upload.allowed-types"),
         maxSize = conf.getLong("upload.max-size"),
+        maxConcurrency = if (conf.hasPath("upload.max-concurrency")) {
+            conf.getInt("upload.max-concurrency").coerceIn(1, 16)
+        } else {
+            DEFAULT_UPLOAD_CONCURRENCY
+        },
         tempUrlTtl = conf.getLong("temp-url.ttl"),
     )
 }
@@ -106,6 +120,7 @@ suspend fun onLoad() {
     mem = useMem()
 
     val pluginConf = loadConfig()
+    uploadSemaphore = Semaphore(pluginConf.maxConcurrency)
 
     // 1. Auth token
     authToken = if (pluginConf.token.isNullOrBlank()) {
@@ -187,6 +202,7 @@ private fun KtorRoute.registerRoutes(conf: PluginConf, pluginConfig: PluginConfi
         call.respondText(
             uploadHtml.replace("{{CONTEXT_PATH}}", contextPath)
                 .replace("{{MAX_SIZE}}", formatSize(conf.maxSize))
+                .replace("{{UPLOAD_CONCURRENCY}}", conf.maxConcurrency.toString())
                 .replace(
                     "{{ALLOWED_TYPES}}",
                     conf.allowedTypes.joinToString(", ") { it.removePrefix("image/").uppercase() }),
@@ -252,55 +268,61 @@ private fun KtorRoute.registerRoutes(conf: PluginConf, pluginConfig: PluginConfi
 
     // Upload
     post("/api/image-host/images") {
+        if (!checkAuth(call)) {
+            call.respondText("Unauthorized", status = HttpStatusCode.Unauthorized); return@post
+        }
+        val requestLength = call.request.header(HttpHeaders.ContentLength)?.toLongOrNull()
+        if (requestLength != null && requestLength > conf.maxSize) {
+            respondUploadError(call, "File exceeds size limit", HttpStatusCode.PayloadTooLarge)
+            return@post
+        }
+        val semaphore = uploadSemaphore
+        if (!semaphore.tryAcquire()) {
+            call.response.header(HttpHeaders.RetryAfter, "1")
+            respondUploadError(call, "Too many concurrent uploads", HttpStatusCode.TooManyRequests)
+            return@post
+        }
+
+        var storedPath: String? = null
+        var metadataStored = false
         try {
-            if (!checkAuth(call)) {
-                call.respondText("Unauthorized", status = HttpStatusCode.Unauthorized); return@post
-            }
             val originalName = call.request.queryParameters["filename"] ?: "unknown"
-            var ct = call.request.queryParameters["contentType"] ?: call.request.contentType().toString()
-            val bytes = try {
-                call.receiveStream().readBytes()
-            } catch (_: Exception) {
-                call.respondText(
-                    buildJsonObject { put("error", "No file data") }.toString(),
-                    ContentType.Application.Json, HttpStatusCode.BadRequest
-                ); return@post
-            }
-            if (bytes.isEmpty()) {
-                call.respondText(
-                    buildJsonObject { put("error", "No file data") }.toString(),
-                    ContentType.Application.Json, HttpStatusCode.BadRequest
-                ); return@post
-            }
-            if (ct.isEmpty() || ct == "application/octet-stream") ct = detectMimeType(bytes)
-            if (ct !in conf.allowedTypes) {
-                call.respondText(
-                    buildJsonObject { put("error", "File type $ct not allowed") }.toString(),
-                    ContentType.Application.Json, HttpStatusCode.UnsupportedMediaType
-                ); return@post
-            }
-            if (bytes.size.toLong() > conf.maxSize) {
-                call.respondText(
-                    buildJsonObject { put("error", "File exceeds size limit") }.toString(),
-                    ContentType.Application.Json, HttpStatusCode.PayloadTooLarge
-                ); return@post
-            }
-            var w: Int? = null;
-            var h: Int? = null
-            try {
-                val img = ImageIO.read(ByteArrayInputStream(bytes)); if (img != null) {
-                    w = img.width; h = img.height
-                }
-            } catch (_: Exception) {
-            }
+            var ct = (call.request.queryParameters["contentType"] ?: call.request.contentType().toString())
+                .substringBefore(';')
+                .trim()
+                .lowercase()
 
             val uuid = UUID.randomUUID().toString()
-            val ext = mimeToExt[ct] ?: ".bin"
-            val fn = "$uuid$ext"
-            val bp = "images/$fn"
-            val now = Clock.System.now()
+            var size = 0L
+            call.receiveStream().use { incoming ->
+                val header = incoming.readNBytes(MIME_HEADER_SIZE)
+                if (header.isEmpty()) {
+                    respondUploadError(call, "No file data", HttpStatusCode.BadRequest)
+                    return@post
+                }
+                if (ct.isEmpty() || ct == "application/octet-stream") ct = detectMimeType(header)
+                if (ct !in conf.allowedTypes) {
+                    respondUploadError(call, "File type $ct not allowed", HttpStatusCode.UnsupportedMediaType)
+                    return@post
+                }
 
-            blob.set(bp.toPath(), ByteArrayInputStream(bytes))
+                val ext = mimeToExt[ct] ?: ".bin"
+                val bp = "images/$uuid$ext"
+                storedPath = bp
+                val uploadStream = SizeLimitedInputStream(
+                    SequenceInputStream(ByteArrayInputStream(header), incoming),
+                    conf.maxSize
+                )
+                blob.set(bp.toPath(), uploadStream)
+                size = uploadStream.bytesRead
+            }
+
+            val bp = checkNotNull(storedPath)
+            val fn = bp.substringAfterLast('/')
+            val dimensions = runCatching {
+                blob.get(bp.toPath()).use(::readImageDimensions)
+            }.getOrNull()
+            val now = Clock.System.now()
             db.execute {
                 execRaw(
                     "INSERT INTO image_host_images (id, filename, original_name, content_type, \"size\", blob_path, width, height, upload_time) " +
@@ -309,17 +331,21 @@ private fun KtorRoute.registerRoutes(conf: PluginConf, pluginConfig: PluginConfi
                                     "'",
                                     "''"
                                 )
-                            }', '$ct', ${bytes.size}, '$bp', ${w ?: "NULL"}, ${h ?: "NULL"}, '$now')"
+                            }', '$ct', $size, '$bp', ${dimensions?.first ?: "NULL"}, ${dimensions?.second ?: "NULL"}, '$now')"
                 )
             }
+            metadataStored = true
             val res = db.execute { rowToJson(ImageTable.selectAll().where { ImageTable.id eq uuid }.single()) }
             call.respondText(res.toString(), ContentType.Application.Json, HttpStatusCode.Created)
+        } catch (_: UploadTooLargeException) {
+            if (!metadataStored) storedPath?.let { runCatching { blob.delete(it.toPath()) } }
+            respondUploadError(call, "File exceeds size limit", HttpStatusCode.PayloadTooLarge)
         } catch (e: Exception) {
+            if (!metadataStored) storedPath?.let { runCatching { blob.delete(it.toPath()) } }
             log.error(e) { "Upload failed" }
-            call.respondText(
-                buildJsonObject { put("error", "Internal server error") }.toString(),
-                ContentType.Application.Json, HttpStatusCode.InternalServerError
-            )
+            respondUploadError(call, "Internal server error", HttpStatusCode.InternalServerError)
+        } finally {
+            semaphore.release()
         }
     }
 
@@ -533,6 +559,56 @@ internal fun detectMimeType(bytes: ByteArray): String {
         bytes[0] == 0x42.toByte() && bytes[1] == 0x4D.toByte() -> "image/bmp"
         else -> "application/octet-stream"
     }
+}
+
+private class UploadTooLargeException : IOException("Upload exceeds configured size limit")
+
+internal class SizeLimitedInputStream(
+    input: InputStream,
+    private val maxBytes: Long
+) : FilterInputStream(input) {
+    var bytesRead: Long = 0
+        private set
+
+    override fun read(): Int {
+        val value = super.read()
+        if (value >= 0) recordRead(1)
+        return value
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        val count = super.read(buffer, offset, length)
+        if (count > 0) recordRead(count.toLong())
+        return count
+    }
+
+    private fun recordRead(count: Long) {
+        bytesRead += count
+        if (bytesRead > maxBytes) throw UploadTooLargeException()
+    }
+}
+
+internal fun readImageDimensions(input: InputStream): Pair<Int, Int>? {
+    val imageInput = ImageIO.createImageInputStream(input) ?: return null
+    imageInput.use {
+        val readers = ImageIO.getImageReaders(it)
+        if (!readers.hasNext()) return null
+        val reader = readers.next()
+        return try {
+            reader.input = it
+            reader.getWidth(0) to reader.getHeight(0)
+        } finally {
+            reader.dispose()
+        }
+    }
+}
+
+private suspend fun respondUploadError(call: ApplicationCall, message: String, status: HttpStatusCode) {
+    call.respondText(
+        buildJsonObject { put("error", message) }.toString(),
+        ContentType.Application.Json,
+        status
+    )
 }
 
 private suspend fun cleanupOrphanBlobs() {

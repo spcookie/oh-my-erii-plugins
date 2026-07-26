@@ -38,7 +38,7 @@ class AnimalExtension : PassiveExtension<Animal>, CmdExtension<AnimalContext, An
 
     override fun onLoad(context: PluginContext) {
         this.context = context
-        this.serverUrl = context.server.url.buildString()
+        this.serverUrl = context.server.contextUrl.buildString()
 
         store = AnimalStore(context.kv)
         service = AnimalService(store)

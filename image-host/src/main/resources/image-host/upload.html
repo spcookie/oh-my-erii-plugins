@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Image Host — 上传</title>
+<link rel="stylesheet" href="{{BASE}}image-host/static/style.css?v=1">
+</head>
+<body>
+<svg aria-hidden="true" style="display:none">
+  <symbol id="icon-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="icon-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></symbol>
+  <symbol id="icon-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
+  <symbol id="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="icon-random" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></symbol>
+  <symbol id="icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+</svg>
+
+<div class="upload-container">
+  <div class="drop-zone" id="drop-zone">
+    <div class="drop-zone-icon"><svg class="icon" width="16" height="16"><use href="#icon-upload"/></svg></div>
+    <div class="drop-zone-text">拖拽图片到此处或点击选择</div>
+    <div class="drop-zone-hint">支持 {{ALLOWED_TYPES}}，单文件最大 {{MAX_SIZE}}</div>
+    <input type="file" id="file-input" accept="image/*" multiple>
+  </div>
+
+  <div class="preview-grid" id="preview"></div>
+
+  <div class="upload-actions" id="actions" style="display:none">
+    <button class="btn btn-primary" id="upload-btn">上传图片</button>
+    <span id="file-count" style="font-size:13px;color:var(--mute)"></span>
+  </div>
+
+  <div class="upload-result" id="result"></div>
+</div>
+
+<script src="{{BASE}}image-host/static/app.js"></script>
+<script>
+// ── State ──────────────────────────────────────────────────────
+const files = [];
+
+// ── Drop zone ──────────────────────────────────────────────────
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+
+dropZone.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => addFiles(fileInput.files));
+
+dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  addFiles(e.dataTransfer.files);
+});
+
+// ── Add files ──────────────────────────────────────────────────
+function addFiles(fileList) {
+  for (const f of fileList) {
+    if (!f.type.startsWith('image/')) continue;
+    const entry = { file: f, error: null };
+    if (files.length < 50) files.push(entry); // max 50
+  }
+  renderPreview();
+}
+
+// ── Render preview ─────────────────────────────────────────────
+function renderPreview() {
+  const container = document.getElementById('preview');
+  const actions = document.getElementById('actions');
+  const countEl = document.getElementById('file-count');
+  container.innerHTML = '';
+
+  if (files.length === 0) { actions.style.display = 'none'; return; }
+  actions.style.display = 'flex';
+  countEl.textContent = files.length + ' 张图片待上传';
+
+  files.forEach((entry, i) => {
+    const url = URL.createObjectURL(entry.file);
+    const div = document.createElement('div');
+    div.className = 'preview-item' + (entry.error ? ' error' : '');
+    div.innerHTML = `
+      <img src="${url}" alt="${he(entry.file.name)}">
+      <button class="preview-item-remove" onclick="removeFile(${i})"><svg class="icon" width="16" height="16"><use href="#icon-close"/></svg></button>
+      <div class="preview-item-name">${he(entry.file.name)}</div>
+      <div class="preview-item-size">${ImageHost.formatSize(entry.file.size)}</div>
+      ${entry.error ? '<div class="preview-item-error">' + he(entry.error) + '</div>' : ''}`;
+    container.appendChild(div);
+  });
+}
+
+function removeFile(i) { files.splice(i, 1); renderPreview(); }
+
+// ── Upload ─────────────────────────────────────────────────────
+document.getElementById('upload-btn').addEventListener('click', async () => {
+  const result = document.getElementById('result');
+  const btn = document.getElementById('upload-btn');
+  result.innerHTML = '';
+  btn.disabled = true;
+
+  let success = 0, fail = 0;
+  const items = [];
+
+   for (const entry of files) {
+     try {
+       const resp = await ImageHost.upload(entry.file);
+       success++;
+       items.push({ ok: true, name: entry.file.name, status: '已上传', id: resp.id });
+     } catch (e) {
+       fail++;
+       items.push({ ok: false, name: entry.file.name, status: he(e.message) });
+     }
+   }
+
+   result.innerHTML =
+     '<div class="result-list">' +
+     items.map(item =>
+       '<div class="result-item ' + (item.ok ? 'success' : 'fail') + '">' +
+         '<span class="result-icon">' + (item.ok ? '✓' : '✗') + '</span>' +
+         '<span class="result-name">' + he(item.name) + '</span>' +
+         '<span class="result-status">' + he(item.status) + '</span>' +
+         (item.ok ? '<button class="result-copy-btn" onclick="ImageHost.copyImageTempUrl(\'' + item.id + '\')" title="复制链接"><svg class="icon" width="14" height="14"><use href="#icon-copy"/></svg></button>' : '') +
+       '</div>'
+     ).join('') +
+     '</div>' +
+    '<div class="result-summary">' +
+      '<span class="result-count">' + success + ' 成功，' + fail + ' 失败</span>' +
+      '<a href="{{BASE}}image-host?token=' + ImageHost.TOKEN + '" class="btn btn-primary-sm">返回浏览</a>' +
+    '</div>';
+  btn.disabled = false;
+  files.length = 0;
+  renderPreview();
+});
+
+// ── Util ───────────────────────────────────────────────────────
+function he(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>

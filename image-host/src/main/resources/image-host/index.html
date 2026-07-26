@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Image Host — 浏览</title>
+<link rel="stylesheet" href="{{BASE}}image-host/static/style.css?v=1">
+</head>
+<body>
+<svg aria-hidden="true" style="display:none">
+  <symbol id="icon-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="icon-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></symbol>
+  <symbol id="icon-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
+  <symbol id="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="icon-random" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></symbol>
+  <symbol id="icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+</svg>
+
+<div class="toolbar" id="toolbar">
+  <input type="search" id="search" placeholder="搜索文件名…">
+  <select id="sort">
+    <option value="upload_time:desc">上传时间 ↓</option>
+    <option value="upload_time:asc">上传时间 ↑</option>
+    <option value="filename:asc">文件名 A-Z</option>
+    <option value="filename:desc">文件名 Z-A</option>
+  </select>
+  <button class="btn" onclick="copyRandomUrl()" title="复制随机图片API地址"><svg class="icon" width="16" height="16"><use href="#icon-random"/></svg> 随机</button>
+  <a href="{{BASE}}image-host/upload" class="btn btn-primary-sm"><svg class="icon" width="16" height="16"><use href="#icon-upload"/></svg> 上传</a>
+</div>
+
+<div class="grid" id="grid"><div class="grid-sizer"></div><div class="gutter-sizer"></div></div>
+<div class="sentinel" id="sentinel"></div>
+<div class="empty-state" id="empty" style="display:none">
+  <p>还没有图片</p>
+  <button class="btn btn-primary" onclick="location.href='{{BASE}}image-host/upload?token=' + ImageHost.TOKEN">
+            <svg class="icon" width="16" height="16"><use href="#icon-upload"/></svg> 去上传</button>
+    </div>
+
+<!-- Modal -->
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>图片详情</h3>
+      <button class="icon-btn" onclick="closeModal()"><svg class="icon" width="16" height="16"><use href="#icon-close"/></svg></button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<!-- Confirm -->
+<div class="confirm-overlay" id="confirm-overlay">
+  <div class="confirm-box">
+    <p>确定删除这张图片？</p>
+    <div class="btn-group">
+      <button class="btn" onclick="closeConfirm()">取消</button>
+      <button class="btn btn-danger" id="confirm-delete-btn">删除</button>
+    </div>
+  </div>
+</div>
+
+<script src="{{BASE}}image-host/static/masonry.pkgd.min.js"></script>
+<script src="{{BASE}}image-host/static/app.js"></script>
+<script>
+// ── Page state ──────────────────────────────────────────────────
+let cursor = null;
+let loading = false;
+let hasMore = true;
+let msnry = null;
+let pendingDeleteId = null;
+
+// ── Init ────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  const grid = document.getElementById('grid');
+  msnry = new Masonry(grid, {
+    itemSelector: '.grid-item',
+    columnWidth: '.grid-sizer',
+    gutter: '.gutter-sizer',
+    percentPosition: true,
+    transitionDuration: 0,
+  });
+
+  // Infinite scroll
+  const sentinel = document.getElementById('sentinel');
+  const observer = new IntersectionObserver((entries) => {
+    if (entries[0].isIntersecting && hasMore && !loading) loadMore();
+  }, { rootMargin: '200px' });
+  observer.observe(sentinel);
+
+  // Search
+  let searchTimeout;
+  document.getElementById('search').addEventListener('input', (e) => {
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(() => { resetAndLoad(); }, 300);
+  });
+
+  // Sort
+  document.getElementById('sort').addEventListener('change', resetAndLoad);
+
+  loadMore();
+});
+
+// ── Lazy load images ───────────────────────────────────────────
+const imgObserver = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      const img = entry.target;
+      img.src = img.dataset.src;
+      img.addEventListener('load', () => { if (msnry) msnry.layout(); });
+      imgObserver.unobserve(img);
+    }
+  });
+}, { rootMargin: '400px' });
+
+// ── Load ───────────────────────────────────────────────────────
+async function loadMore() {
+  if (loading) return;
+  loading = true;
+  try {
+    const [sortKey, sortOrder] = document.getElementById('sort').value.split(':');
+    const search = document.getElementById('search').value.trim();
+    const params = { sort: sortKey, order: sortOrder, limit: '24' };
+    if (cursor) params.cursor = cursor;
+    if (search) params.search = search;
+
+    const data = await ImageHost.list(params);
+    const grid = document.getElementById('grid');
+
+    data.items.forEach(item => {
+      const div = document.createElement('div');
+      div.className = 'grid-item';
+      div.dataset.id = item.id;
+      const downloadUrl = ImageHost.downloadUrl(item.id);
+      div.innerHTML = `
+        <img data-src="{{BASE}}api/image-host/images/${item.id}/download?token=${ImageHost.TOKEN}"
+             alt="${he(item.originalName)}" style="background:var(--hairline);min-height:100px">
+        <div class="grid-item-info">
+          <span class="grid-item-name">${he(item.originalName)}</span>
+          <div class="grid-item-actions">
+            <button class="icon-btn" title="复制链接" onclick="event.stopPropagation();ImageHost.copyImageTempUrl('${item.id}')"><svg class="icon" width="16" height="16"><use href="#icon-copy"/></svg></button>
+            <button class="icon-btn" title="下载" onclick="event.stopPropagation();location.href='${downloadUrl}'"><svg class="icon" width="16" height="16"><use href="#icon-download"/></svg></button>
+            <button class="icon-btn danger" title="删除" onclick="event.stopPropagation();confirmDelete('${item.id}')"><svg class="icon" width="16" height="16"><use href="#icon-close"/></svg></button>
+          </div>
+        </div>`;
+      div.querySelector('img').addEventListener('click', () => showMeta(item.id));
+      grid.appendChild(div);
+      imgObserver.observe(div.querySelector('img'));
+      if (msnry) { msnry.appended(div); msnry.layout(); }
+    });
+
+    cursor = data.nextCursor;
+    hasMore = data.nextCursor != null;
+    document.getElementById('empty').style.display = data.items.length === 0 && !cursor ? '' : 'none';
+  } catch (e) {
+    if (e.message === 'Unauthorized') ImageHost.toast('Token 无效或无权限');
+    else ImageHost.toast('加载失败: ' + e.message);
+  }
+  loading = false;
+}
+
+async function resetAndLoad() {
+  cursor = null;
+  hasMore = true;
+  const grid = document.getElementById('grid');
+  const items = grid.querySelectorAll('.grid-item');
+  if (msnry) msnry.remove(items);
+  items.forEach(el => el.remove());
+  document.getElementById('empty').style.display = 'none';
+  loadMore();
+}
+
+// ── Modal ──────────────────────────────────────────────────────
+async function showMeta(id) {
+  try {
+    const data = await ImageHost.getMeta(id);
+    const body = document.getElementById('modal-body');
+    body.innerHTML = `
+      <img src="{{BASE}}api/image-host/images/${id}/download?token=${ImageHost.TOKEN}" alt="${he(data.originalName)}">
+      <div class="meta-row"><span class="meta-label">文件名</span><span class="meta-value">${he(data.filename)}</span></div>
+      <div class="meta-row"><span class="meta-label">原始文件名</span><span class="meta-value">${he(data.originalName)}</span></div>
+      <div class="meta-row"><span class="meta-label">类型</span><span class="meta-value">${he(data.contentType)}</span></div>
+      <div class="meta-row"><span class="meta-label">大小</span><span class="meta-value">${ImageHost.formatSize(data.size)}</span></div>
+      <div class="meta-row"><span class="meta-label">尺寸</span><span class="meta-value">${data.width || '-'} × ${data.height || '-'}</span></div>
+      <div class="meta-row"><span class="meta-label">上传时间</span><span class="meta-value">${he(data.uploadTime)}</span></div>`;
+    document.getElementById('modal-overlay').classList.add('open');
+  } catch (e) { ImageHost.toast('加载详情失败'); }
+}
+
+function closeModal() { document.getElementById('modal-overlay').classList.remove('open'); }
+
+// ── Confirm delete ─────────────────────────────────────────────
+function confirmDelete(id) {
+  pendingDeleteId = id;
+  document.getElementById('confirm-overlay').classList.add('open');
+}
+function closeConfirm() { document.getElementById('confirm-overlay').classList.remove('open'); pendingDeleteId = null; }
+
+document.getElementById('confirm-delete-btn').addEventListener('click', async () => {
+  if (!pendingDeleteId) return;
+  try {
+    await ImageHost.del(pendingDeleteId);
+    const el = document.querySelector(`.grid-item[data-id="${pendingDeleteId}"]`);
+    if (el && msnry) { msnry.remove(el); msnry.layout(); }
+    el?.remove();
+    ImageHost.toast('已删除');
+  } catch (e) { ImageHost.toast('删除失败: ' + e.message); }
+  closeConfirm();
+});
+
+// ── Util ───────────────────────────────────────────────────────
+function he(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+async function copyRandomUrl() {
+  const url = new URL(ImageHost.randomImageUrl(), location.origin);
+  url.searchParams.set('token', ImageHost.TOKEN);
+  try {
+    await navigator.clipboard.writeText(url.toString());
+    ImageHost.toast('随机图片 API 地址已复制');
+  } catch {
+    // Fallback
+    const input = document.createElement('input');
+    input.value = url.toString();
+    document.body.appendChild(input);
+    input.select();
+    document.execCommand('copy');
+    document.body.removeChild(input);
+    ImageHost.toast('随机图片 API 地址已复制');
+  }
+}
+</script>
+</body>
+</html>

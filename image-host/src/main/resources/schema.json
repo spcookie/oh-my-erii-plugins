@@ -1,0 +1,15 @@
+{
+  "__desc__": {
+    "__overall__": "本地图床插件"
+  },
+  "__value__": {
+    "token": "",
+    "upload": {
+      "allowed-types": ["image/png", "image/jpeg", "image/gif", "image/webp"],
+      "max-size": 10485760
+    },
+    "temp-url": {
+      "ttl": 300
+    }
+  }
+}

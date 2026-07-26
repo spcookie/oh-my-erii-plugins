@@ -1,0 +1,545 @@
+@file:Definition(pluginId = "image-host", version = "0.1.0", description = "本地图床，支持管理后台与随机图片API")
+
+package uesugi.plugin
+
+import io.github.oshai.kotlinlogging.KotlinLogging
+import io.ktor.http.*
+import io.ktor.server.application.*
+import io.ktor.server.request.*
+import io.ktor.server.response.*
+import io.ktor.server.routing.*
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
+import okio.Path.Companion.toPath
+import org.jetbrains.exposed.v1.core.*
+import org.jetbrains.exposed.v1.datetime.datetime
+import org.jetbrains.exposed.v1.jdbc.SchemaUtils
+import org.jetbrains.exposed.v1.jdbc.selectAll
+import uesugi.spi.*
+import uesugi.spi.annotation.*
+import java.io.ByteArrayInputStream
+import java.util.*
+import javax.imageio.ImageIO
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import io.ktor.server.routing.Route as KtorRoute
+
+private val log = KotlinLogging.logger {}
+
+// ── Module state ────────────────────────────────────────────────
+private var authToken: String = ""
+private lateinit var indexHtml: String
+private lateinit var uploadHtml: String
+private lateinit var db: Database
+private lateinit var blob: Blob
+private lateinit var mem: Mem
+private const val TEMP_TOKEN_PREFIX = "temp-token:"
+private const val SCHEDULER_JOB_ID = "image-host.orphan-cleanup"
+private const val DEFAULT_LIMIT = 24
+
+// ── Exposed Table ───────────────────────────────────────────────
+object ImageTable : Table("image_host_images") {
+    val id = varchar("id", 36)
+    val filename = varchar("filename", 512)
+    val originalName = varchar("original_name", 512)
+    val contentType = varchar("content_type", 128)
+    val size = long("size")
+    val blobPath = varchar("blob_path", 1024)
+    val width = integer("width").nullable()
+    val height = integer("height").nullable()
+    val uploadTime = datetime("upload_time")
+
+    override val primaryKey = PrimaryKey(id)
+}
+
+// ── MIME → extension mapping ────────────────────────────────────
+internal val mimeToExt = mapOf(
+    "image/png" to ".png",
+    "image/jpeg" to ".jpg",
+    "image/gif" to ".gif",
+    "image/webp" to ".webp",
+    "image/bmp" to ".bmp",
+    "image/svg+xml" to ".svg",
+    "image/tiff" to ".tiff",
+)
+
+// ── JSON builders ───────────────────────────────────────────────
+internal fun rowToJson(row: ResultRow): JsonObject = buildJsonObject {
+    put("id", row[ImageTable.id])
+    put("filename", row[ImageTable.filename])
+    put("originalName", row[ImageTable.originalName])
+    put("contentType", row[ImageTable.contentType])
+    put("size", row[ImageTable.size])
+    put("blobPath", row[ImageTable.blobPath])
+    row[ImageTable.width]?.let { put("width", it) }
+    row[ImageTable.height]?.let { put("height", it) }
+    put("uploadTime", row[ImageTable.uploadTime].toString())
+}
+
+// ── Config helpers ──────────────────────────────────────────────
+private data class PluginConf(
+    val token: String?,
+    val allowedTypes: List<String>,
+    val maxSize: Long,
+    val tempUrlTtl: Long,
+)
+
+private suspend fun loadConfig(): PluginConf {
+    val config = useConfig()
+    val conf = config()
+    return PluginConf(
+        token = config.findEnv(conf.getString("token")),
+        allowedTypes = conf.getStringList("upload.allowed-types"),
+        maxSize = conf.getLong("upload.max-size"),
+        tempUrlTtl = conf.getLong("temp-url.ttl"),
+    )
+}
+
+// ── Lifecycle ───────────────────────────────────────────────────
+
+@OnLoad
+suspend fun onLoad() {
+    // Capture services first — must succeed before any other init
+    db = useDatabase()
+    blob = useBlob()
+    mem = useMem()
+
+    val pluginConf = loadConfig()
+
+    // 1. Auth token
+    authToken = if (pluginConf.token.isNullOrBlank()) {
+        val generated = UUID.randomUUID().toString()
+        log.info { "Image-host token: $generated" }
+        generated
+    } else {
+        pluginConf.token
+    }
+
+    // 2. Cache static pages
+    val config = useConfig()
+    indexHtml = config.readResource("image-host/index.html").reader().readText()
+    uploadHtml = config.readResource("image-host/upload.html").reader().readText()
+
+    // 3. Create DB schema
+    useDatabase().execute {
+        SchemaUtils.create(ImageTable)
+    }
+
+    val server = useServer()
+    server.registerPrefix("i")
+    val baseUrl = "${server.contextUrl}".trimEnd('/') + "/"
+
+    val pluginConfig = useConfig()
+
+    // 4. Register routes
+    server.route {
+        registerRoutes(pluginConf, pluginConfig, baseUrl)
+    }
+
+    // 5. Schedule orphan blob cleanup (non-suspend lambda wrapping)
+    useScheduler().scheduleRecurrently(SCHEDULER_JOB_ID, 30.minutes) {
+        runBlocking { cleanupOrphanBlobs() }
+    }
+
+    log.info { "Image-host plugin loaded, admin: ${server.contextUrl}/image-host?token=$authToken" }
+}
+
+@OnUnload("")
+fun pluginUnload() {
+    log.info { "Image-host plugin unloading" }
+}
+
+// ── Auth check (not extension, used directly in routes) ─────────
+private fun checkAuth(call: ApplicationCall): Boolean {
+    var token = call.request.queryParameters["token"]
+    if (token == null) {
+        val header = call.request.headers["Authorization"]
+        if (header != null && header.startsWith("Bearer ", ignoreCase = true)) {
+            token = header.removePrefix("Bearer ").trim()
+        }
+    }
+    return token != null && token == authToken
+}
+
+// ── Route registration ──────────────────────────────────────────
+
+private fun formatSize(bytes: Long): String = when {
+    bytes < 1024 -> "$bytes B"
+    bytes < 1048576 -> "${"%.1f".format(bytes / 1024.0)} KB"
+    else -> "${"%.1f".format(bytes / 1048576.0)} MB"
+}
+
+private fun KtorRoute.registerRoutes(conf: PluginConf, pluginConfig: PluginConfig, baseUrl: String) {
+    // Static pages
+    get("/image-host") {
+        if (!checkAuth(call)) {
+            call.respondText("Unauthorized", status = HttpStatusCode.Unauthorized)
+            return@get
+        }
+        call.respondText(indexHtml.replace("{{BASE}}", baseUrl), ContentType.Text.Html)
+    }
+    get("/image-host/upload") {
+        if (!checkAuth(call)) {
+            call.respondText("Unauthorized", status = HttpStatusCode.Unauthorized)
+            return@get
+        }
+        call.respondText(
+            uploadHtml.replace("{{BASE}}", baseUrl)
+                .replace("{{MAX_SIZE}}", formatSize(conf.maxSize))
+                .replace(
+                    "{{ALLOWED_TYPES}}",
+                    conf.allowedTypes.joinToString(", ") { it.removePrefix("image/").uppercase() }),
+            ContentType.Text.Html
+        )
+    }
+
+    // Static resources
+    get("/image-host/static/{path...}") {
+        val path = call.parameters.getAll("path")?.joinToString("/") ?: ""
+        val resourcePath = "image-host/$path"
+        val ct = when {
+            path.endsWith(".css") -> ContentType.Text.CSS
+            path.endsWith(".js") -> ContentType.Text.JavaScript
+            path.endsWith(".woff2") -> ContentType("font", "woff2")
+            path.endsWith(".woff") -> ContentType("font", "woff")
+            else -> ContentType.Application.OctetStream
+        }
+        if (path.endsWith(".js") || path.endsWith(".css")) {
+            val text = pluginConfig.readResource(resourcePath).reader().readText()
+            call.respondText(text.replace("{{BASE}}", baseUrl), ct)
+        } else {
+            call.respondBytes(pluginConfig.readResource(resourcePath).readBytes(), ct)
+        }
+    }
+
+    // ── API ──
+
+    get("/api/image-host/images") {
+        if (!checkAuth(call)) {
+            call.respondText("Unauthorized", status = HttpStatusCode.Unauthorized); return@get
+        }
+        val sort = call.request.queryParameters["sort"] ?: "upload_time"
+        val order = call.request.queryParameters["order"] ?: "desc"
+        val search = call.request.queryParameters["search"]
+        val cursor = call.request.queryParameters["cursor"]
+        val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: DEFAULT_LIMIT
+        val sortOrder = if (order == "asc") SortOrder.ASC else SortOrder.DESC
+
+        val result = db.execute {
+            val sortCol: Expression<*> = when (sort) {
+                "filename" -> ImageTable.filename; else -> ImageTable.uploadTime
+            }
+            val rows = ImageTable.selectAll()
+                .where(buildWhere(search, cursor, sortOrder, sort))
+                .orderBy(sortCol to sortOrder)
+                .limit(limit + 1).toList()
+            val hasMore = rows.size > limit
+            val items = rows.take(limit).map { rowToJson(it) }
+            val nextCursor: String? = if (hasMore) {
+                val lastRow = rows[limit - 1]
+                when (sort) {
+                    "filename" -> lastRow[ImageTable.filename]; else -> lastRow[ImageTable.uploadTime].toString()
+                }
+            } else null
+            buildJsonObject {
+                put("items", buildJsonArray { items.forEach { add(it) } })
+                if (nextCursor != null) put("nextCursor", nextCursor) else put("nextCursor", JsonNull)
+            }
+        }
+        call.respondText(result.toString(), ContentType.Application.Json)
+    }
+
+    // Upload
+    post("/api/image-host/images") {
+        try {
+            if (!checkAuth(call)) {
+                call.respondText("Unauthorized", status = HttpStatusCode.Unauthorized); return@post
+            }
+            val originalName = call.request.queryParameters["filename"] ?: "unknown"
+            var ct = call.request.queryParameters["contentType"] ?: call.request.contentType().toString()
+            val bytes = try {
+                call.receiveStream().readBytes()
+            } catch (_: Exception) {
+                call.respondText(
+                    buildJsonObject { put("error", "No file data") }.toString(),
+                    ContentType.Application.Json, HttpStatusCode.BadRequest
+                ); return@post
+            }
+            if (bytes.isEmpty()) {
+                call.respondText(
+                    buildJsonObject { put("error", "No file data") }.toString(),
+                    ContentType.Application.Json, HttpStatusCode.BadRequest
+                ); return@post
+            }
+            if (ct.isEmpty() || ct == "application/octet-stream") ct = detectMimeType(bytes)
+            if (ct !in conf.allowedTypes) {
+                call.respondText(
+                    buildJsonObject { put("error", "File type $ct not allowed") }.toString(),
+                    ContentType.Application.Json, HttpStatusCode.UnsupportedMediaType
+                ); return@post
+            }
+            if (bytes.size.toLong() > conf.maxSize) {
+                call.respondText(
+                    buildJsonObject { put("error", "File exceeds size limit") }.toString(),
+                    ContentType.Application.Json, HttpStatusCode.PayloadTooLarge
+                ); return@post
+            }
+            var w: Int? = null;
+            var h: Int? = null
+            try {
+                val img = ImageIO.read(ByteArrayInputStream(bytes)); if (img != null) {
+                    w = img.width; h = img.height
+                }
+            } catch (_: Exception) {
+            }
+
+            val uuid = UUID.randomUUID().toString()
+            val ext = mimeToExt[ct] ?: ".bin"
+            val fn = "$uuid$ext"
+            val bp = "images/$fn"
+            val now = Clock.System.now()
+
+            blob.set(bp.toPath(), ByteArrayInputStream(bytes))
+            db.execute {
+                execRaw(
+                    "INSERT INTO image_host_images (id, filename, original_name, content_type, \"size\", blob_path, width, height, upload_time) " +
+                            "VALUES ('$uuid', '$fn', '${
+                                originalName.replace(
+                                    "'",
+                                    "''"
+                                )
+                            }', '$ct', ${bytes.size}, '$bp', ${w ?: "NULL"}, ${h ?: "NULL"}, '$now')"
+                )
+            }
+            val res = db.execute { rowToJson(ImageTable.selectAll().where { ImageTable.id eq uuid }.single()) }
+            call.respondText(res.toString(), ContentType.Application.Json, HttpStatusCode.Created)
+        } catch (e: Exception) {
+            log.error(e) { "Upload failed" }
+            call.respondText(
+                buildJsonObject { put("error", "Internal server error") }.toString(),
+                ContentType.Application.Json, HttpStatusCode.InternalServerError
+            )
+        }
+    }
+
+    // Get single
+    get("/api/image-host/images/{id}") {
+        if (!checkAuth(call)) {
+            call.respondText("Unauthorized", status = HttpStatusCode.Unauthorized); return@get
+        }
+        val r = db.execute {
+            ImageTable.selectAll().where { ImageTable.id eq (call.parameters["id"] ?: "") }.singleOrNull()
+                ?.let { rowToJson(it) }
+        }
+        if (r == null) call.respondText(
+            buildJsonObject { put("error", "Image not found") }.toString(),
+            ContentType.Application.Json,
+            HttpStatusCode.NotFound
+        )
+        else call.respondText(r.toString(), ContentType.Application.Json)
+    }
+
+    // Delete
+    delete("/api/image-host/images/{id}") {
+        if (!checkAuth(call)) {
+            call.respondText("Unauthorized", status = HttpStatusCode.Unauthorized); return@delete
+        }
+        val imageId = call.parameters["id"] ?: ""
+        val bp = db.execute {
+            ImageTable.selectAll().where { ImageTable.id eq imageId }.singleOrNull()?.get(ImageTable.blobPath)
+        }
+        if (bp == null) {
+            call.respondText(
+                buildJsonObject { put("error", "Image not found") }.toString(),
+                ContentType.Application.Json,
+                HttpStatusCode.NotFound
+            ); return@delete
+        }
+        try {
+            blob.delete(bp.toPath())
+        } catch (e: Exception) {
+            log.warn { "Failed to delete blob $bp: ${e.message}" }
+        }
+        db.execute { execRaw("DELETE FROM image_host_images WHERE id = '$imageId'") }
+        call.respond(HttpStatusCode.NoContent)
+    }
+
+    // Temp URL for a specific image
+    get("/api/image-host/images/{id}/temp-url") {
+        if (!checkAuth(call)) {
+            call.respondText("Unauthorized", status = HttpStatusCode.Unauthorized); return@get
+        }
+        val imageId = call.parameters["id"] ?: ""
+        val exists = db.execute {
+            ImageTable.selectAll().where { ImageTable.id eq imageId }.singleOrNull()
+        }
+        if (exists == null) {
+            call.respondText(
+                buildJsonObject { put("error", "Image not found") }.toString(),
+                ContentType.Application.Json,
+                HttpStatusCode.NotFound
+            ); return@get
+        }
+        val tempUuid = UUID.randomUUID().toString()
+        mem.set(
+            "$TEMP_TOKEN_PREFIX$tempUuid",
+            imageId,
+            conf.tempUrlTtl.seconds,
+            ExpireStrategy.AFTER_WRITE
+        )
+        call.respondText(
+            buildJsonObject { put("url", "${baseUrl}t/image-host/$tempUuid") }.toString(),
+            ContentType.Application.Json
+        )
+    }
+
+    // Download
+    get("/api/image-host/images/{id}/download") {
+        if (!checkAuth(call)) {
+            call.respondText("Unauthorized", status = HttpStatusCode.Unauthorized); return@get
+        }
+        val row = db.execute {
+            ImageTable.selectAll().where { ImageTable.id eq (call.parameters["id"] ?: "") }.singleOrNull()
+        }
+        if (row == null) {
+            call.respondText(
+                buildJsonObject { put("error", "Image not found") }.toString(),
+                ContentType.Application.Json,
+                HttpStatusCode.NotFound
+            ); return@get
+        }
+        try {
+            call.response.header(
+                HttpHeaders.ContentDisposition,
+                ContentDisposition.Attachment.withParameter(
+                    ContentDisposition.Parameters.FileName,
+                    row[ImageTable.originalName]
+                ).toString()
+            )
+            call.respondBytes(
+                blob.get(row[ImageTable.blobPath].toPath()).readBytes(),
+                ContentType.parse(row[ImageTable.contentType])
+            )
+        } catch (_: Exception) {
+            log.warn { "Blob missing: ${row[ImageTable.blobPath]}" }
+            call.respondText(
+                buildJsonObject { put("error", "Image file not found") }.toString(),
+                ContentType.Application.Json,
+                HttpStatusCode.NotFound
+            )
+        }
+    }
+
+    // Random
+    get("/api/image-host/random") {
+        if (!checkAuth(call)) {
+            call.respondText("Unauthorized", status = HttpStatusCode.Unauthorized); return@get
+        }
+        val row = db.execute {
+            val count = ImageTable.selectAll().count()
+            if (count == 0L) null
+            else ImageTable.selectAll().limit(1)
+                .offset((Math.random() * count).toLong()).single()
+        }
+        if (row == null) {
+            call.respondText(
+                buildJsonObject { put("error", "Image library is empty") }.toString(),
+                ContentType.Application.Json,
+                HttpStatusCode.NotFound
+            ); return@get
+        }
+        val tempUuid = UUID.randomUUID().toString()
+        mem.set(
+            "$TEMP_TOKEN_PREFIX$tempUuid",
+            row[ImageTable.id],
+            conf.tempUrlTtl.seconds,
+            ExpireStrategy.AFTER_WRITE
+        )
+        call.response.header(HttpHeaders.Location, "${baseUrl}t/image-host/$tempUuid")
+        call.respond(HttpStatusCode.Found)
+    }
+
+    // Temp URL
+    get("/t/image-host/{uuid}") {
+        val imageId = mem.get("$TEMP_TOKEN_PREFIX${call.parameters["uuid"]}") ?: run {
+            call.respondText(
+                buildJsonObject { put("error", "Token expired or invalid") }.toString(),
+                ContentType.Application.Json,
+                HttpStatusCode.NotFound
+            ); return@get
+        }
+        val row =
+            db.execute { ImageTable.selectAll().where { ImageTable.id eq imageId }.singleOrNull() } ?: run {
+                call.respondText(
+                    buildJsonObject { put("error", "Image not found") }.toString(),
+                    ContentType.Application.Json,
+                    HttpStatusCode.NotFound
+                ); return@get
+            }
+        try {
+            call.respondBytes(
+                blob.get(row[ImageTable.blobPath].toPath()).readBytes(),
+                ContentType.parse(row[ImageTable.contentType])
+            )
+        } catch (_: Exception) {
+            call.respondText(
+                buildJsonObject { put("error", "Image file not found") }.toString(),
+                ContentType.Application.Json,
+                HttpStatusCode.NotFound
+            )
+        }
+    }
+}
+
+// ── Query builder ───────────────────────────────────────────────
+internal fun buildWhere(search: String?, cursor: String?, sortOrder: SortOrder, sort: String): Op<Boolean> {
+    var op: Op<Boolean> = Op.TRUE
+    if (!search.isNullOrBlank()) {
+        op = op and ((ImageTable.filename like "%$search%") or (ImageTable.originalName like "%$search%"))
+    }
+    if (!cursor.isNullOrBlank()) {
+        val col: Column<*> = when (sort) {
+            "filename" -> ImageTable.filename; else -> ImageTable.uploadTime
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val cmpOp = if (sortOrder == SortOrder.ASC)
+            (col as Column<Comparable<String>>).greater(cursor)
+        else
+            (col as Column<Comparable<String>>).less(cursor)
+        op = op and cmpOp
+    }
+    return op
+}
+
+// ── Exec wrapper ────────────────────────────────────────────────
+@Suppress("USELESS_CAST")
+internal fun execRaw(sql: String) {
+    val tx = org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager.current()
+    (tx as org.jetbrains.exposed.v1.jdbc.JdbcTransaction)
+        .exec(sql, emptyList(), org.jetbrains.exposed.v1.core.statements.StatementType.INSERT)
+}
+
+
+// ── Helpers ─────────────────────────────────────────────────────
+internal fun detectMimeType(bytes: ByteArray): String {
+    if (bytes.size < 4) return "application/octet-stream"
+    return when {
+        bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() -> "image/jpeg"
+        bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() && bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte() -> "image/png"
+        bytes[0] == 0x47.toByte() && bytes[1] == 0x49.toByte() && bytes[2] == 0x46.toByte() -> "image/gif"
+        bytes[0] == 0x52.toByte() && bytes[1] == 0x49.toByte() && bytes[2] == 0x46.toByte() && bytes[3] == 0x46.toByte() -> "image/webp"
+        bytes[0] == 0x42.toByte() && bytes[1] == 0x4D.toByte() -> "image/bmp"
+        else -> "application/octet-stream"
+    }
+}
+
+private suspend fun cleanupOrphanBlobs() {
+    try {
+        val dbPaths = db.execute { ImageTable.selectAll().map { it[ImageTable.blobPath] }.toSet() }
+        log.debug { "Orphan blob check: ${dbPaths.size} paths in DB" }
+    } catch (e: Exception) {
+        log.warn { "Orphan blob cleanup failed: ${e.message}" }
+    }
+}

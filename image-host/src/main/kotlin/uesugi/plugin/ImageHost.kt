@@ -18,11 +18,7 @@ import org.jetbrains.exposed.v1.jdbc.SchemaUtils
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import uesugi.spi.*
 import uesugi.spi.annotation.*
-import java.io.ByteArrayInputStream
-import java.io.FilterInputStream
-import java.io.IOException
-import java.io.InputStream
-import java.io.SequenceInputStream
+import java.io.*
 import java.util.*
 import javax.imageio.ImageIO
 import kotlin.time.Clock
@@ -39,6 +35,7 @@ private lateinit var uploadHtml: String
 private lateinit var db: Database
 private lateinit var blob: Blob
 private lateinit var mem: Mem
+private lateinit var thumbnailService: ImageThumbnailService
 private var uploadSemaphore = Semaphore(3)
 private const val TEMP_TOKEN_PREFIX = "temp-token:"
 private const val SCHEDULER_JOB_ID = "image-host.orphan-cleanup"
@@ -118,6 +115,7 @@ suspend fun onLoad() {
     db = useDatabase()
     blob = useBlob()
     mem = useMem()
+    thumbnailService = ImageThumbnailService(db, blob)
 
     val pluginConf = loadConfig()
     uploadSemaphore = Semaphore(pluginConf.maxConcurrency)
@@ -160,7 +158,7 @@ suspend fun onLoad() {
     log.info { "Image-host plugin loaded, admin: ${server.contextUrl}/image-host?token=$authToken" }
 }
 
-@OnUnload("")
+@OnUnload
 fun pluginUnload() {
     log.info { "Image-host plugin unloading" }
 }
@@ -387,6 +385,7 @@ private fun KtorRoute.registerRoutes(conf: PluginConf, pluginConfig: PluginConfi
         } catch (e: Exception) {
             log.warn { "Failed to delete blob $bp: ${e.message}" }
         }
+        thumbnailService.delete(imageId)
         db.execute { execRaw("DELETE FROM image_host_images WHERE id = '$imageId'") }
         call.respond(HttpStatusCode.NoContent)
     }
@@ -397,16 +396,7 @@ private fun KtorRoute.registerRoutes(conf: PluginConf, pluginConfig: PluginConfi
             call.respondText("Unauthorized", status = HttpStatusCode.Unauthorized); return@get
         }
         val imageId = call.parameters["id"] ?: ""
-        val exists = db.execute {
-            ImageTable.selectAll().where { ImageTable.id eq imageId }.singleOrNull()
-        }
-        if (exists == null) {
-            call.respondText(
-                buildJsonObject { put("error", "Image not found") }.toString(),
-                ContentType.Application.Json,
-                HttpStatusCode.NotFound
-            ); return@get
-        }
+        findImageOr404(call, imageId) ?: return@get
         val tempUuid = UUID.randomUUID().toString()
         mem.set(
             "$TEMP_TOKEN_PREFIX$tempUuid",
@@ -425,39 +415,46 @@ private fun KtorRoute.registerRoutes(conf: PluginConf, pluginConfig: PluginConfi
         if (!checkAuth(call)) {
             call.respondText("Unauthorized", status = HttpStatusCode.Unauthorized); return@get
         }
-        val row = db.execute {
-            ImageTable.selectAll().where { ImageTable.id eq (call.parameters["id"] ?: "") }.singleOrNull()
+        val row = findImageOr404(call, call.parameters["id"] ?: "") ?: return@get
+        call.response.header(
+            HttpHeaders.ContentDisposition,
+            ContentDisposition.Attachment.withParameter(
+                ContentDisposition.Parameters.FileName,
+                row[ImageTable.originalName]
+            ).toString()
+        )
+        respondImageBytes(call, row)
+    }
+
+    // Thumbnail
+    get("/api/image-host/images/{id}/thumbnail") {
+        if (!checkAuth(call)) {
+            call.respondText("Unauthorized", status = HttpStatusCode.Unauthorized); return@get
         }
-        if (row == null) {
+        val imageId = call.parameters["id"] ?: ""
+        val qualityStr = call.request.queryParameters["quality"]
+        val quality = if (qualityStr == null) ThumbnailQuality.EXTREME
+        else try {
+            ThumbnailQuality.valueOf(qualityStr.uppercase())
+        } catch (_: Exception) {
             call.respondText(
-                buildJsonObject { put("error", "Image not found") }.toString(),
+                buildJsonObject { put("error", "Invalid quality parameter. Use 'extreme' or 'balanced'") }.toString(),
                 ContentType.Application.Json,
-                HttpStatusCode.NotFound
+                HttpStatusCode.BadRequest
             ); return@get
         }
-        try {
-            call.response.header(
-                HttpHeaders.ContentDisposition,
-                ContentDisposition.Attachment.withParameter(
-                    ContentDisposition.Parameters.FileName,
-                    row[ImageTable.originalName]
-                ).toString()
-            )
-            call.respondBytes(
-                blob.get(row[ImageTable.blobPath].toPath()).readBytes(),
-                ContentType.parse(row[ImageTable.contentType])
-            )
-        } catch (_: Exception) {
-            log.warn { "Blob missing: ${row[ImageTable.blobPath]}" }
-            call.respondText(
-                buildJsonObject { put("error", "Image file not found") }.toString(),
-                ContentType.Application.Json,
-                HttpStatusCode.NotFound
-            )
+
+        val thumbBytes = thumbnailService.getOrGenerate(imageId, quality)
+        if (thumbBytes != null) {
+            call.respondBytes(thumbBytes, ContentType.Image.JPEG)
+        } else {
+            // Fallback to original
+            val row = findImageOr404(call, imageId) ?: return@get
+            respondImageBytes(call, row)
         }
     }
 
-    // Random
+    // Random — returns balanced thumbnail directly, falls back to 302 redirect
     get("/api/image-host/random") {
         if (!checkAuth(call)) {
             call.respondText("Unauthorized", status = HttpStatusCode.Unauthorized); return@get
@@ -475,15 +472,23 @@ private fun KtorRoute.registerRoutes(conf: PluginConf, pluginConfig: PluginConfi
                 HttpStatusCode.NotFound
             ); return@get
         }
-        val tempUuid = UUID.randomUUID().toString()
-        mem.set(
-            "$TEMP_TOKEN_PREFIX$tempUuid",
-            row[ImageTable.id],
-            conf.tempUrlTtl.seconds,
-            ExpireStrategy.AFTER_WRITE
-        )
-        call.response.header(HttpHeaders.Location, "${contextPath}t/image-host/$tempUuid")
-        call.respond(HttpStatusCode.Found)
+        val imageId = row[ImageTable.id]
+        val thumbBytes = thumbnailService.getOrGenerate(imageId, ThumbnailQuality.BALANCED)
+        if (thumbBytes != null) {
+            call.response.header(HttpHeaders.CacheControl, "no-cache")
+            call.respondBytes(thumbBytes, ContentType.Image.JPEG)
+        } else {
+            // Fallback to temp URL redirect
+            val tempUuid = UUID.randomUUID().toString()
+            mem.set(
+                "$TEMP_TOKEN_PREFIX$tempUuid",
+                imageId,
+                conf.tempUrlTtl.seconds,
+                ExpireStrategy.AFTER_WRITE
+            )
+            call.response.header(HttpHeaders.Location, "${contextPath}t/image-host/$tempUuid")
+            call.respond(HttpStatusCode.Found)
+        }
     }
 
     // Temp URL
@@ -495,26 +500,8 @@ private fun KtorRoute.registerRoutes(conf: PluginConf, pluginConfig: PluginConfi
                 HttpStatusCode.NotFound
             ); return@get
         }
-        val row =
-            db.execute { ImageTable.selectAll().where { ImageTable.id eq imageId }.singleOrNull() } ?: run {
-                call.respondText(
-                    buildJsonObject { put("error", "Image not found") }.toString(),
-                    ContentType.Application.Json,
-                    HttpStatusCode.NotFound
-                ); return@get
-            }
-        try {
-            call.respondBytes(
-                blob.get(row[ImageTable.blobPath].toPath()).readBytes(),
-                ContentType.parse(row[ImageTable.contentType])
-            )
-        } catch (_: Exception) {
-            call.respondText(
-                buildJsonObject { put("error", "Image file not found") }.toString(),
-                ContentType.Application.Json,
-                HttpStatusCode.NotFound
-            )
-        }
+        val row = findImageOr404(call, imageId) ?: return@get
+        respondImageBytes(call, row)
     }
 }
 
@@ -600,6 +587,36 @@ internal fun readImageDimensions(input: InputStream): Pair<Int, Int>? {
         } finally {
             reader.dispose()
         }
+    }
+}
+
+private suspend fun findImageOr404(call: ApplicationCall, imageId: String): ResultRow? {
+    val row = db.execute {
+        ImageTable.selectAll().where { ImageTable.id eq imageId }.singleOrNull()
+    }
+    if (row == null) {
+        call.respondText(
+            buildJsonObject { put("error", "Image not found") }.toString(),
+            ContentType.Application.Json,
+            HttpStatusCode.NotFound
+        )
+    }
+    return row
+}
+
+private suspend fun respondImageBytes(call: ApplicationCall, row: ResultRow) {
+    try {
+        call.respondBytes(
+            blob.get(row[ImageTable.blobPath].toPath()).readBytes(),
+            ContentType.parse(row[ImageTable.contentType])
+        )
+    } catch (_: Exception) {
+        log.warn { "Blob missing: ${row[ImageTable.blobPath]}" }
+        call.respondText(
+            buildJsonObject { put("error", "Image file not found") }.toString(),
+            ContentType.Application.Json,
+            HttpStatusCode.NotFound
+        )
     }
 }
 

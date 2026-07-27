@@ -131,7 +131,7 @@ async function loadMore() {
       div.dataset.id = item.id;
       const downloadUrl = ImageHost.downloadUrl(item.id);
       div.innerHTML = `
-        <img data-src="{{CONTEXT_PATH}}api/image-host/images/${item.id}/download?token=${ImageHost.TOKEN}"
+        <img data-src="{{CONTEXT_PATH}}api/image-host/images/${item.id}/thumbnail?quality=extreme&token=${ImageHost.TOKEN}"
              alt="${he(item.originalName)}" style="background:var(--hairline);min-height:100px">
         <div class="grid-item-info">
           <span class="grid-item-name">${he(item.originalName)}</span>

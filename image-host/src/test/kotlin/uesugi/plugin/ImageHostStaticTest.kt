@@ -113,6 +113,8 @@ class ImageHostStaticTest {
         assertContains(js, "function formatSize")
         assertContains(js, "function randomImageUrl")
         assertContains(js, "function toast")
+        assertContains(js, "HTTP ${'$'}{res.status}")
+        assertFalse(js.contains("throw new Error('List failed')"))
         assertContains(js, "TOKEN")
     }
 

@@ -10,6 +10,7 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.json.*
 import okio.Path.Companion.toPath
 import org.jetbrains.exposed.v1.core.*
@@ -237,29 +238,50 @@ private fun KtorRoute.registerRoutes(conf: PluginConf, pluginConfig: PluginConfi
         val order = call.request.queryParameters["order"] ?: "desc"
         val search = call.request.queryParameters["search"]
         val cursor = call.request.queryParameters["cursor"]
-        val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: DEFAULT_LIMIT
+        val limit = (call.request.queryParameters["limit"]?.toIntOrNull() ?: DEFAULT_LIMIT).coerceIn(1, 100)
         val sortOrder = if (order == "asc") SortOrder.ASC else SortOrder.DESC
+        if (cursor != null && sort != "filename" && parseUploadTimeCursor(cursor) == null) {
+            call.respondText(
+                buildJsonObject { put("error", "Invalid upload_time cursor") }.toString(),
+                ContentType.Application.Json,
+                HttpStatusCode.BadRequest,
+            )
+            return@get
+        }
 
-        val result = db.execute {
-            val sortCol: Expression<*> = when (sort) {
-                "filename" -> ImageTable.filename; else -> ImageTable.uploadTime
-            }
-            val rows = ImageTable.selectAll()
-                .where(buildWhere(search, cursor, sortOrder, sort))
-                .orderBy(sortCol to sortOrder)
-                .limit(limit + 1).toList()
-            val hasMore = rows.size > limit
-            val items = rows.take(limit).map { rowToJson(it) }
-            val nextCursor: String? = if (hasMore) {
-                val lastRow = rows[limit - 1]
-                when (sort) {
-                    "filename" -> lastRow[ImageTable.filename]; else -> lastRow[ImageTable.uploadTime].toString()
+        val result = try {
+            db.execute {
+                val sortCol: Expression<*> = when (sort) {
+                    "filename" -> ImageTable.filename; else -> ImageTable.uploadTime
                 }
-            } else null
-            buildJsonObject {
-                put("items", buildJsonArray { items.forEach { add(it) } })
-                if (nextCursor != null) put("nextCursor", nextCursor) else put("nextCursor", JsonNull)
+                val rows = ImageTable.selectAll()
+                    .where(buildWhere(search, cursor, sortOrder, sort))
+                    .orderBy(sortCol to sortOrder)
+                    .limit(limit + 1).toList()
+                val hasMore = rows.size > limit
+                val items = rows.take(limit).map { rowToJson(it) }
+                val nextCursor: String? = if (hasMore) {
+                    val lastRow = rows[limit - 1]
+                    when (sort) {
+                        "filename" -> lastRow[ImageTable.filename]
+                        else -> lastRow[ImageTable.uploadTime].toString()
+                    }
+                } else {
+                    null
+                }
+                buildJsonObject {
+                    put("items", buildJsonArray { items.forEach { add(it) } })
+                    if (nextCursor != null) put("nextCursor", nextCursor) else put("nextCursor", JsonNull)
+                }
             }
+        } catch (e: Exception) {
+            log.error(e) { "Failed to list images" }
+            call.respondText(
+                buildJsonObject { put("error", "Failed to list images") }.toString(),
+                ContentType.Application.Json,
+                HttpStatusCode.InternalServerError,
+            )
+            return@get
         }
         call.respondText(result.toString(), ContentType.Application.Json)
     }
@@ -512,19 +534,31 @@ internal fun buildWhere(search: String?, cursor: String?, sortOrder: SortOrder, 
         op = op and ((ImageTable.filename like "%$search%") or (ImageTable.originalName like "%$search%"))
     }
     if (!cursor.isNullOrBlank()) {
-        val col: Column<*> = when (sort) {
-            "filename" -> ImageTable.filename; else -> ImageTable.uploadTime
-        }
+        val cursorOp = when (sort) {
+            "filename" -> if (sortOrder == SortOrder.ASC) {
+                ImageTable.filename greater cursor
+            } else {
+                ImageTable.filename less cursor
+            }
 
-        @Suppress("UNCHECKED_CAST")
-        val cmpOp = if (sortOrder == SortOrder.ASC)
-            (col as Column<Comparable<String>>).greater(cursor)
-        else
-            (col as Column<Comparable<String>>).less(cursor)
-        op = op and cmpOp
+            else -> {
+                val cursorTime = requireNotNull(parseUploadTimeCursor(cursor)) {
+                    "Invalid upload_time cursor"
+                }
+                if (sortOrder == SortOrder.ASC) {
+                    ImageTable.uploadTime greater cursorTime
+                } else {
+                    ImageTable.uploadTime less cursorTime
+                }
+            }
+        }
+        op = op and cursorOp
     }
     return op
 }
+
+internal fun parseUploadTimeCursor(cursor: String): LocalDateTime? =
+    runCatching { LocalDateTime.parse(cursor) }.getOrNull()
 
 // ── Exec wrapper ────────────────────────────────────────────────
 @Suppress("USELESS_CAST")

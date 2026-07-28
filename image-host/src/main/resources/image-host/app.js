@@ -29,10 +29,28 @@ const ImageHost = (() => {
     return res;
   }
 
+    async function httpError(res) {
+        let detail = '';
+        try {
+            const body = await res.text();
+            if (body) {
+                try {
+                    detail = JSON.parse(body).error || body;
+                } catch (_) {
+                    detail = body;
+                }
+            }
+        } catch (_) {
+            // Ignore response parsing errors and retain the HTTP status.
+        }
+        detail = String(detail).replace(/\s+/g, ' ').trim().slice(0, 200);
+        return new Error(`HTTP ${res.status}${detail ? ': ' + detail : ''}`);
+    }
+
   async function list(params = {}) {
     const qs = new URLSearchParams(params);
     const res = await request(API_BASE + 'images?' + qs);
-    if (!res.ok) throw new Error('List failed');
+      if (!res.ok) throw await httpError(res);
     return res.json();
   }
 

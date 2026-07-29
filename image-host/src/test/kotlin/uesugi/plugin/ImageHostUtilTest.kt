@@ -1,6 +1,9 @@
 package uesugi.plugin
 
 import com.typesafe.config.ConfigFactory
+import omep.image.host.SizeLimitedInputStream
+import omep.image.host.detectMimeType
+import omep.image.host.mimeToExt
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import kotlin.test.*

@@ -23,4 +23,4 @@ include("chat")
 include("magenet-pics")
 include("random-api")
 include("image-host")
-
+include("zine")

@@ -3,6 +3,8 @@ package omep.animal.service
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import omep.animal.core.FieldType
+import omep.animal.core.Mode
 import omep.animal.core.PersonaGrade
 import omep.animal.core.PersonaType
 import omep.animal.domain.Persona

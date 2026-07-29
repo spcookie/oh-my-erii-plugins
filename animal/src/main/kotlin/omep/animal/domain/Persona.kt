@@ -3,10 +3,10 @@ package omep.animal.domain
 import com.fasterxml.jackson.annotation.JsonIgnore
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
-import uesugi.plugin.animal.core.Mode
-import uesugi.plugin.animal.core.PersonaEvolution
-import uesugi.plugin.animal.core.PersonaType
-import uesugi.plugin.animal.domain.value.Level
+import omep.animal.core.Mode
+import omep.animal.core.PersonaEvolution
+import omep.animal.core.PersonaType
+import omep.animal.domain.value.Level
 
 @Serializable
 class Persona(

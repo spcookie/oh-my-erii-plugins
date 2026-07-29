@@ -1,6 +1,6 @@
 package omep.animal.core
 
-import uesugi.plugin.animal.Animal
+import omep.animal.Animal
 import kotlin.jvm.java
 
 private fun loadResource(path: String): String = Animal::class.java.classLoader

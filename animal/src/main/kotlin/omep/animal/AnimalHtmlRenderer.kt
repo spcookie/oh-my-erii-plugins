@@ -5,10 +5,10 @@ import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
-import uesugi.plugin.animal.core.Mode
-import uesugi.plugin.animal.domain.User
-import uesugi.plugin.animal.service.AnimalService
-import uesugi.plugin.animal.store.AnimalStore
+import omep.animal.core.Mode
+import omep.animal.domain.User
+import omep.animal.service.AnimalService
+import omep.animal.store.AnimalStore
 import uesugi.spi.PluginContext
 
 class AnimalHtmlRenderer(

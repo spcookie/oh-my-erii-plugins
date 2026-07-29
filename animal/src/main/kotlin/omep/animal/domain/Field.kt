@@ -2,7 +2,7 @@ package omep.animal.domain
 
 import com.fasterxml.jackson.annotation.JsonIgnore
 import kotlinx.serialization.Serializable
-import uesugi.plugin.animal.core.FieldType
+import omep.animal.core.FieldType
 
 @Serializable
 class Field(

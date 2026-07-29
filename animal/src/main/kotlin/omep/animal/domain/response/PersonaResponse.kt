@@ -1,8 +1,9 @@
 package omep.animal.domain.response
 
-import uesugi.plugin.animal.core.PersonaGrade
-import uesugi.plugin.animal.core.PersonaType
-import uesugi.plugin.animal.domain.Persona
+import omep.animal.core.PersonaGrade
+import omep.animal.core.PersonaType
+import omep.animal.domain.Persona
+
 
 data class PersonaResponse(
     val id: String,

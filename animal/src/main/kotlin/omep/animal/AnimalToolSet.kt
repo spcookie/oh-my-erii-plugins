@@ -4,9 +4,9 @@ import ai.koog.agents.core.tools.annotations.LLMDescription
 import ai.koog.agents.core.tools.annotations.Tool
 import com.github.ajalt.clikt.core.main
 import io.github.oshai.kotlinlogging.KotlinLogging
+import omep.animal.service.AnimalService
+import omep.animal.store.AnimalStore
 import uesugi.common.ChatMessage
-import uesugi.plugin.animal.service.AnimalService
-import uesugi.plugin.animal.store.AnimalStore
 import uesugi.spi.MetaToolSet
 import uesugi.spi.isAdmin
 
@@ -88,7 +88,7 @@ class AnimalToolSet(
     @Tool
     @LLMDescription("抽宠物，100金币/次，支持1-100次任意次数")
     fun drawAnimal(count: Int = 1): String? {
-        if (count <= 0 || count > 100) return "抽宠次数必须是 1 到 100 之间的整数"
+        if (count !in 1..100) return "抽宠次数必须是 1 到 100 之间的整数"
         return runCommand(listOf("draw", count.toString()))
     }
 

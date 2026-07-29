@@ -1,6 +1,6 @@
 package omep.animal.domain.extension
 
-import uesugi.plugin.animal.core.FieldType
+import omep.animal.core.FieldType
 
 
 object RenderFieldTypeExtension {

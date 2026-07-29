@@ -2,7 +2,7 @@ package omep.animal.service
 
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.runBlocking
-import uesugi.plugin.animal.store.AnimalStore
+import omep.animal.store.AnimalStore
 import uesugi.spi.Scheduler
 
 class DailyTaskService(

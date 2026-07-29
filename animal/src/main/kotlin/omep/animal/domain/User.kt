@@ -2,12 +2,16 @@ package omep.animal.domain
 
 import com.fasterxml.jackson.annotation.JsonIgnore
 import kotlinx.serialization.Serializable
-import uesugi.plugin.animal.core.*
-import uesugi.plugin.animal.domain.extension.RenderFieldTypeExtension.isRenderField
-import uesugi.plugin.animal.domain.request.VisibleChangeType
-import uesugi.plugin.animal.domain.response.PersonaResponse
-import uesugi.plugin.animal.domain.value.Contribution
-import uesugi.plugin.animal.domain.value.Level
+import omep.animal.core.FieldType
+import omep.animal.core.Mode
+import omep.animal.core.PersonaType
+import omep.animal.core.instant
+import omep.animal.core.toZonedDateTime
+import omep.animal.domain.extension.RenderFieldTypeExtension.isRenderField
+import omep.animal.domain.request.VisibleChangeType
+import omep.animal.domain.response.PersonaResponse
+import omep.animal.domain.value.Contribution
+import omep.animal.domain.value.Level
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime

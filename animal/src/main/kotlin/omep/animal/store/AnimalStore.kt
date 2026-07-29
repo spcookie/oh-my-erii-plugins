@@ -10,7 +10,7 @@ import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.contextual
-import uesugi.plugin.animal.domain.User
+import omep.animal.domain.User
 import uesugi.spi.Kv
 import java.time.Instant
 

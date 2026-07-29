@@ -1,11 +1,11 @@
 package omep.animal
 
 import kotlinx.coroutines.sync.Semaphore
+import omep.animal.service.AnimalService
+import omep.animal.store.AnimalStore
 import uesugi.common.toolkit.BrowserScraper
 import uesugi.common.toolkit.BrowserScraperHolder
 import uesugi.onebot.sdk.client.api.sendGroupMsg
-import uesugi.plugin.animal.service.AnimalService
-import uesugi.plugin.animal.store.AnimalStore
 import uesugi.spi.Meta
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap

@@ -1,8 +1,8 @@
 package omep.animal
 
 import io.github.oshai.kotlinlogging.KotlinLogging
-import uesugi.plugin.animal.service.AnimalService
-import uesugi.plugin.animal.store.AnimalStore
+import omep.animal.service.AnimalService
+import omep.animal.store.AnimalStore
 import uesugi.spi.Meta
 import uesugi.spi.isAdmin
 

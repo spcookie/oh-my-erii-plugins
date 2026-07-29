@@ -2,15 +2,15 @@ package omep.animal
 
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.*
+import omep.animal.gif.PlaywrightBrowserPool
+import omep.animal.service.AnimalService
+import omep.animal.service.DailyTaskService
+import omep.animal.store.AnimalStore
 import org.pf4j.Extension
 import uesugi.common.BotManage
 import uesugi.common.event.BotConnectedEvent
 import uesugi.common.toolkit.ConfigHolder
 import uesugi.onebot.sdk.client.event.onGroupMessage
-import uesugi.plugin.animal.gif.PlaywrightBrowserPool
-import uesugi.plugin.animal.service.AnimalService
-import uesugi.plugin.animal.service.DailyTaskService
-import uesugi.plugin.animal.store.AnimalStore
 import uesugi.spi.CmdExtension
 import uesugi.spi.PassiveExtension
 import uesugi.spi.PluginContext

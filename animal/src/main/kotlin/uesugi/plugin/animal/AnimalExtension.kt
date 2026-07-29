@@ -50,7 +50,7 @@ class AnimalExtension : PassiveExtension<Animal>, CmdExtension<AnimalContext, An
         htmlRenderer.registerHtmlRoutes()
 
         registerCommandHandler()
-        registerTools()
+//        registerTools()
         registerMessageRewardListeners()
 
         // 一次性修复存量数据：合并超过3只的同类型宠物

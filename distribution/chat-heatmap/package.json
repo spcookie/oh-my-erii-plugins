@@ -1,6 +1,6 @@
 {
   "name": "@omeps/chat-heatmap",
-  "version": "1.0.5",
+  "version": "1.1.0",
   "description": "Erii Chat Heatmap plugin",
   "scripts": {
     "postinstall": "node postinstall.js"

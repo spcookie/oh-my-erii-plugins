@@ -101,11 +101,12 @@ class AnimalExtension : PassiveExtension<Animal>, CmdExtension<AnimalContext, An
 
     private fun registerTools() {
         context.tool {
-            {
+            { meta ->
                 AnimalToolSet(
                     store,
                     service,
-                    serverUrl = serverUrl
+                    serverUrl = serverUrl,
+                    meta = meta
                 )
             }
         }

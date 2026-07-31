@@ -7,6 +7,7 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import omep.animal.service.AnimalService
 import omep.animal.store.AnimalStore
 import uesugi.common.ChatMessage
+import uesugi.spi.Meta
 import uesugi.spi.MetaToolSet
 import uesugi.spi.isAdmin
 
@@ -14,6 +15,7 @@ class AnimalToolSet(
     private val store: AnimalStore,
     private val service: AnimalService,
     private val serverUrl: String,
+    override val meta: Meta,
 ) : MetaToolSet {
 
     private val log = KotlinLogging.logger {}
@@ -23,11 +25,11 @@ class AnimalToolSet(
             val textCollector = mutableListOf<String>()
             val imageCollector = mutableListOf<String>()
             val ctx = AnimalContextFactory.createFromMeta(
-                meta = MetaToolSet.meta,
+                meta = meta,
                 store = store,
                 service = service,
                 serverUrl = serverUrl,
-                isAdmin = MetaToolSet.meta.isAdmin(),
+                isAdmin = meta.isAdmin(),
                 textCollector = textCollector,
                 imageCollector = imageCollector,
             )
@@ -35,7 +37,7 @@ class AnimalToolSet(
                 return "无法识别当前操作的用户，请直接 @机器人 使用 /animal 命令"
             }
             val parser = AnimalArgParser()
-            parser.init(MetaToolSet.meta, ctx)
+            parser.init(meta, ctx)
             parser.main(argv)
 
             val outputs = mutableListOf<String>()

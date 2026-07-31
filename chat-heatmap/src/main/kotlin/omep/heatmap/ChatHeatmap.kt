@@ -329,13 +329,13 @@ private fun timeWindow(): TimeWindow {
 
 private suspend fun queryHalfYearRecords(
     database: Database,
-    botMark: String,
+    botId: String,
     groupId: String,
     window: TimeWindow
 ): List<HistoryRecord> =
     database.getHistory {
         HistoryTable.selectAll().where {
-            (HistoryTable.botMark eq botMark) and
+            (HistoryTable.botId eq botId) and
                     (HistoryTable.groupId eq groupId) and
                     (HistoryTable.createdAt greaterEq window.startLDT) and
                     (HistoryTable.createdAt lessEq window.endLDT)
@@ -344,14 +344,14 @@ private suspend fun queryHalfYearRecords(
 
 private suspend fun queryTodayRecords(
     database: Database,
-    botMark: String,
+    botId: String,
     groupId: String,
     endLDT: LocalDateTime
 ): List<HistoryRecord> {
     val todayStart = LocalDateTime(endLDT.year, endLDT.month, endLDT.day, 0, 0)
     return database.getHistory {
         HistoryTable.selectAll().where {
-            (HistoryTable.botMark eq botMark) and
+            (HistoryTable.botId eq botId) and
                     (HistoryTable.groupId eq groupId) and
                     (HistoryTable.createdAt greaterEq todayStart)
         }
@@ -391,7 +391,7 @@ private suspend fun registerCacheKey(kv: Kv, key: String) {
 }
 
 private suspend fun loadHeatmapData(
-    botMark: String,
+    botId: String,
     groupId: String,
     userId: String,
     excludedMemberIds: Set<String>
@@ -411,7 +411,7 @@ private suspend fun loadHeatmapData(
                 val cachedDaily = deserializeCounts(parts[2])
                 val cachedUsers = deserializeCounts(parts[3])
 
-                val todayRecords = queryTodayRecords(database, botMark, groupId, window.endLDT)
+                val todayRecords = queryTodayRecords(database, botId, groupId, window.endLDT)
                     .withoutExcludedMembers(excludedMemberIds, HistoryRecord::userId)
 
                 val mergedDaily = cachedDaily.toMutableMap()
@@ -448,7 +448,7 @@ private suspend fun loadHeatmapData(
         }
     }
 
-    val allRecords = queryHalfYearRecords(database, botMark, groupId, window)
+    val allRecords = queryHalfYearRecords(database, botId, groupId, window)
         .withoutExcludedMembers(excludedMemberIds, HistoryRecord::userId)
     val userRecords = allRecords.filter { it.userId == userId }
 
@@ -481,7 +481,7 @@ private suspend fun loadHeatmapData(
 }
 
 private suspend fun loadGroupHeatmapData(
-    botMark: String,
+    botId: String,
     groupId: String,
     excludedMemberIds: Set<String>
 ): HeatmapData {
@@ -498,7 +498,7 @@ private suspend fun loadGroupHeatmapData(
                 val cachedTotalUsers = parts[1].toInt()
                 val cachedDaily = deserializeCounts(parts[2])
 
-                val todayRecords = queryTodayRecords(database, botMark, groupId, window.endLDT)
+                val todayRecords = queryTodayRecords(database, botId, groupId, window.endLDT)
                     .withoutExcludedMembers(excludedMemberIds, HistoryRecord::userId)
 
                 val mergedDaily = cachedDaily.toMutableMap()
@@ -526,7 +526,7 @@ private suspend fun loadGroupHeatmapData(
         }
     }
 
-    val allRecords = queryHalfYearRecords(database, botMark, groupId, window)
+    val allRecords = queryHalfYearRecords(database, botId, groupId, window)
         .withoutExcludedMembers(excludedMemberIds, HistoryRecord::userId)
 
     val dailyCounts = allRecords.foldDailyCounts()

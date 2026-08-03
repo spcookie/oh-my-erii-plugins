@@ -1,7 +1,7 @@
 package omep.animal.domain
 
-import uesugi.plugin.animal.core.PersonaType
-import uesugi.plugin.animal.domain.request.VisibleChangeType
+import omep.animal.core.PersonaType
+import omep.animal.domain.request.VisibleChangeType
 import java.time.Year
 import java.time.ZoneId
 import kotlin.test.Test

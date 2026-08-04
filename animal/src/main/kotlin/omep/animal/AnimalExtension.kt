@@ -8,7 +8,7 @@ import omep.animal.service.DailyTaskService
 import omep.animal.store.AnimalStore
 import org.pf4j.Extension
 import uesugi.common.BotManage
-import uesugi.common.event.BotConnectedEvent
+import uesugi.common.event.integration.BotConnectedEvent
 import uesugi.common.toolkit.ConfigHolder
 import uesugi.onebot.sdk.client.event.onGroupMessage
 import uesugi.spi.CmdExtension

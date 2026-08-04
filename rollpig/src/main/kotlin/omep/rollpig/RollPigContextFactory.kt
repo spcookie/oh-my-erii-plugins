@@ -4,8 +4,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import omep.rollpig.service.RollPigService
 import omep.rollpig.store.RollPigStore
-import uesugi.onebot.sdk.client.api.sendGroupMsg
 import uesugi.spi.Meta
+import uesugi.spi.sendMessage
 import java.util.*
 
 object RollPigContextFactory {
@@ -29,7 +29,7 @@ object RollPigContextFactory {
             isAdmin = isAdmin,
             sendMessage = { msg ->
                 scope.launch {
-                    meta.roledBot.refBot.sendGroupMsg(meta.groupId.toLong(), msg)
+                    meta.sendMessage(msg)
                 }
             },
             createImage = { bytes ->

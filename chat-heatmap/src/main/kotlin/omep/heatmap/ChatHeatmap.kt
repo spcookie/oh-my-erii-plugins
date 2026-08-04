@@ -24,12 +24,12 @@ import uesugi.common.data.HistoryTable
 import uesugi.common.toolkit.BrowserScraper
 import uesugi.common.toolkit.BrowserScraperHolder
 import uesugi.onebot.core.message.buildMessage
-import uesugi.onebot.sdk.client.api.sendGroupMsg
 import uesugi.spi.Database
 import uesugi.spi.Kv
 import uesugi.spi.Meta
 import uesugi.spi.annotation.*
 import uesugi.spi.isAdmin
+import uesugi.spi.sendMessage
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Clock
@@ -228,7 +228,6 @@ private suspend fun findUserIdByNickname(groupId: String, nickname: String): Str
 private suspend fun generateAndSendHeatmap(meta: Meta, isGroup: Boolean, targetUserId: String? = null) {
     val groupId = meta.groupId
     val userId = targetUserId ?: meta.senderId ?: return
-    val groupIdLong = groupId.toLong()
     val excludedMemberIds = readExcludedMemberIds(useConfig()(), groupId)
 
     val data = if (isGroup) {
@@ -260,7 +259,7 @@ private suspend fun generateAndSendHeatmap(meta: Meta, isGroup: Boolean, targetU
 
     if (screenshot != null) {
         val base64 = Base64.getEncoder().encodeToString(screenshot)
-        meta.roledBot.refBot.sendGroupMsg(groupIdLong, buildMessage { image("base64://$base64") })
+        meta.sendMessage(buildMessage { image("base64://$base64") })
         log.info { "Heatmap sent to group $groupId" }
     } else {
         log.warn { "Screenshot failed" }

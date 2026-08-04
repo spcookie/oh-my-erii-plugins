@@ -8,13 +8,13 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import uesugi.common.LLMModelChoice
 import uesugi.onebot.core.message.buildMessage
-import uesugi.onebot.sdk.client.api.sendGroupMsg
 import uesugi.spi.Meta
 import uesugi.spi.annotation.Cmd
 import uesugi.spi.annotation.Definition
 import uesugi.spi.annotation.useKv
 import uesugi.spi.annotation.useLLM
 import uesugi.spi.getRefBot
+import uesugi.spi.sendMessage
 
 @Serializable
 private data class ChatMemoryEntry(val role: String, val content: String)
@@ -78,9 +78,5 @@ suspend fun chat(meta: Meta, args: List<String>) {
         }
     }
 
-    meta.getRefBot()
-        .sendGroupMsg(
-            meta.groupId.toLong(),
-            segments
-        )
+    meta.sendMessage(segments)
 }

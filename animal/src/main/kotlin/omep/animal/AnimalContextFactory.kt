@@ -5,8 +5,8 @@ import omep.animal.service.AnimalService
 import omep.animal.store.AnimalStore
 import uesugi.common.toolkit.BrowserScraper
 import uesugi.common.toolkit.BrowserScraperHolder
-import uesugi.onebot.sdk.client.api.sendGroupMsg
 import uesugi.spi.Meta
+import uesugi.spi.sendMessage
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 
@@ -35,7 +35,7 @@ object AnimalContextFactory {
             senderNick = senderId,
             isAdmin = isAdmin,
             sendMessage = { msg ->
-                meta.roledBot.refBot.sendGroupMsg(meta.groupId.toLong(), msg)
+                meta.sendMessage(msg)
             },
             createImage = { bytes ->
                 Base64.getEncoder().encodeToString(bytes)

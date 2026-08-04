@@ -12,11 +12,11 @@ import io.ktor.client.*
 import io.ktor.http.*
 import uesugi.onebot.core.message.buildMessage
 import uesugi.onebot.sdk.client.api.canSendMarkdown
-import uesugi.onebot.sdk.client.api.sendGroupMsg
 import uesugi.spi.Meta
 import uesugi.spi.Server
 import uesugi.spi.annotation.*
 import uesugi.spi.getRefBot
+import uesugi.spi.sendMessage
 import java.util.concurrent.atomic.AtomicBoolean
 
 private const val TEMPLATE_RESOURCE = "magenet-pics.html"
@@ -124,10 +124,7 @@ private fun ensureServerRoutes(
 }
 
 private suspend fun sendGroupText(meta: Meta, message: String) {
-    meta.getRefBot().sendGroupMsg(
-        meta.groupId.toLong(),
-        buildMessage { text(message) },
-    )
+    meta.sendMessage(buildMessage { text(message) })
 }
 
 private suspend fun sendPreviewLink(meta: Meta, publicUrl: String) {
@@ -144,5 +141,5 @@ private suspend fun sendPreviewLink(meta: Meta, publicUrl: String) {
     } else {
         buildMessage { text("图片预览：$publicUrl") }
     }
-    bot.sendGroupMsg(meta.groupId.toLong(), message)
+    meta.sendMessage(message)
 }

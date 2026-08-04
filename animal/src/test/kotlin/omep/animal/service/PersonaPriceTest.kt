@@ -1,10 +1,10 @@
 package omep.animal.service
 
-import uesugi.plugin.animal.core.PersonaGrade
-import uesugi.plugin.animal.core.PersonaType
-import uesugi.plugin.animal.domain.Persona
-import uesugi.plugin.animal.domain.value.Level
-import uesugi.plugin.animal.store.AnimalStore
+import omep.animal.core.PersonaGrade
+import omep.animal.core.PersonaType
+import omep.animal.domain.Persona
+import omep.animal.domain.value.Level
+import omep.animal.store.AnimalStore
 import uesugi.spi.ExpireStrategy
 import uesugi.spi.Kv
 import kotlin.test.Test

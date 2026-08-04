@@ -1,7 +1,7 @@
 package omep.animal.service
 
 import kotlinx.coroutines.runBlocking
-import uesugi.plugin.animal.store.AnimalStore
+import omep.animal.store.AnimalStore
 import uesugi.spi.ExpireStrategy
 import uesugi.spi.Kv
 import kotlin.test.Test

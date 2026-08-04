@@ -9,7 +9,6 @@ import kotlinx.coroutines.CancellationException
 import org.pf4j.Extension
 import uesugi.common.LLMModelChoice
 import uesugi.onebot.core.message.buildMessage
-import uesugi.onebot.sdk.client.api.sendGroupMsg
 import uesugi.spi.*
 import java.util.*
 
@@ -153,7 +152,7 @@ class RandomApiCommand : CmdExtension<Unit, ArgParserHolder.Empty, RandomApiPlug
     }
 
     private suspend fun Meta.sendText(message: String) {
-        roledBot.refBot.sendGroupMsg(groupId.toLong(), buildMessage { text(message) })
+        sendMessage(buildMessage { text(message) })
     }
 
     private suspend fun Meta.sendImage(client: HttpClient, resource: ResourceValue) {
@@ -182,7 +181,7 @@ class RandomApiCommand : CmdExtension<Unit, ArgParserHolder.Empty, RandomApiPlug
         }
         require(bytes.size <= config.maxResourceBytes) { "resource exceeds max-resource-bytes" }
         val base64 = Base64.getEncoder().encodeToString(bytes)
-        roledBot.refBot.sendGroupMsg(groupId.toLong(), buildMessage { image("base64://$base64") })
+        sendMessage(buildMessage { image("base64://$base64") })
     }
 
     private fun String.truncate(maxChars: Int): String =

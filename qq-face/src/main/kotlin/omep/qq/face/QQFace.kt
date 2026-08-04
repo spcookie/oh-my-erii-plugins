@@ -10,8 +10,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import uesugi.common.ChatMessage
 import uesugi.onebot.core.message.buildMessage
-import uesugi.onebot.sdk.client.api.sendGroupMsg
 import uesugi.spi.annotation.*
+import uesugi.spi.sendMessage
 import kotlin.time.Duration.Companion.milliseconds
 
 private val log = KotlinLogging.logger {}
@@ -136,7 +136,7 @@ private suspend fun sendOneFace(query: String): Boolean {
 
     return try {
         val meta = useToolMeta().value
-        meta.roledBot.refBot.sendGroupMsg(meta.groupId.toLong(), buildMessage { face(miraiFaceId.toString()) })
+        meta.sendMessage(buildMessage { face(miraiFaceId.toString()) })
         true
     } catch (e: Exception) {
         log.error(e) { "Failed to send face $miraiFaceId" }

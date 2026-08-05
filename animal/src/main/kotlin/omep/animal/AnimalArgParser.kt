@@ -17,9 +17,6 @@ import uesugi.onebot.core.model.MessageSegment
 import uesugi.spi.ArgParserHolder
 import uesugi.spi.Meta
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.collections.firstOrNull
-import kotlin.collections.isNotEmpty
-import kotlin.collections.joinToString
 import kotlin.time.Duration.Companion.minutes
 
 data class AnimalContext(
@@ -39,22 +36,22 @@ data class AnimalContext(
     val ultrafarmSemaphore: Semaphore = Semaphore(2),
 )
 
-private suspend fun omep.animal.AnimalContext.sendText(text: String) {
+private suspend fun AnimalContext.sendText(text: String) {
     textCollector?.add("[user=$senderId] $text")
     sendMessage(buildMessage {
         text(text)
     })
 }
 
-private fun omep.animal.AnimalContext.collectText(text: String) {
+private fun AnimalContext.collectText(text: String) {
     textCollector?.add("[user=$senderId] $text")
 }
 
-private fun omep.animal.AnimalContext.collectImage(text: String) {
+private fun AnimalContext.collectImage(text: String) {
     imageCollector?.add("[user=$senderId] $text")
 }
 
-private suspend fun omep.animal.AnimalContext.sendCard(path: String, width: Int, height: Int, params: String = "") {
+private suspend fun AnimalContext.sendCard(path: String, width: Int, height: Int, params: String = "") {
     val paramsPart = if (params.isBlank()) "" else ", params=[$params]"
     imageCollector?.add("[user=$senderId] 生成图片卡片: url=$serverUrl$path, width=$width, height=$height$paramsPart")
     val url = "$serverUrl$path"
@@ -65,7 +62,7 @@ private suspend fun omep.animal.AnimalContext.sendCard(path: String, width: Int,
     })
 }
 
-private suspend fun omep.animal.AnimalContext.runRegisterCommand() {
+private suspend fun AnimalContext.runRegisterCommand() {
     val user = service.registerUser(groupId, senderId, senderNick)
     val pet = user.personas.firstOrNull()
     pet?.let {
@@ -79,34 +76,34 @@ private suspend fun omep.animal.AnimalContext.runRegisterCommand() {
     } ?: sendText("注册失败，请稍后重试")
 }
 
-private suspend fun omep.animal.AnimalContext.ensureRegistered() {
+private suspend fun AnimalContext.ensureRegistered() {
     if (service.getUserPets(groupId, senderId).isEmpty()) {
         runRegisterCommand()
     }
 }
 
-class AnimalArgParser : ArgParserHolder<omep.animal.AnimalContext>() {
+class AnimalArgParser : ArgParserHolder<AnimalContext>() {
 
-    private lateinit var context: omep.animal.AnimalContext
+    private lateinit var context: AnimalContext
 
-    override fun init(meta: Meta, context: omep.animal.AnimalContext) {
+    override fun init(meta: Meta, context: AnimalContext) {
         this.context = context
         subcommands(
-            _root_ide_package_.omep.animal.Register(),
-            _root_ide_package_.omep.animal.ListPets(),
-            _root_ide_package_.omep.animal.Farm(),
-            _root_ide_package_.omep.animal.Coins(),
-            _root_ide_package_.omep.animal.Line(),
-            _root_ide_package_.omep.animal.Draw(),
-            _root_ide_package_.omep.animal.Sell(),
-            _root_ide_package_.omep.animal.SetFarm(),
-            _root_ide_package_.omep.animal.Field(),
-            _root_ide_package_.omep.animal.Reset(),
-            _root_ide_package_.omep.animal.Help(),
-            _root_ide_package_.omep.animal.Status(),
-            _root_ide_package_.omep.animal.AddCoins(),
-            _root_ide_package_.omep.animal.DeductCoins(),
-            _root_ide_package_.omep.animal.Ultrafarm()
+            Register(),
+            ListPets(),
+            Farm(),
+            Coins(),
+            Line(),
+            Draw(),
+            Sell(),
+            SetFarm(),
+            Field(),
+            Reset(),
+            Help(),
+            Status(),
+            AddCoins(),
+            DeductCoins(),
+            Ultrafarm()
         )
     }
 
@@ -117,7 +114,7 @@ class AnimalArgParser : ArgParserHolder<omep.animal.AnimalContext>() {
 
 class Register : CliktCommand("register") {
     override fun run() {
-        val ctx = currentContext.findObject<omep.animal.AnimalContext>() ?: return
+        val ctx = currentContext.findObject<AnimalContext>() ?: return
         runBlocking {
             ctx.runRegisterCommand()
         }
@@ -126,7 +123,7 @@ class Register : CliktCommand("register") {
 
 class ListPets : CliktCommand("list") {
     override fun run() {
-        val ctx = currentContext.findObject<omep.animal.AnimalContext>() ?: return
+        val ctx = currentContext.findObject<AnimalContext>() ?: return
         runBlocking {
             ctx.ensureRegistered()
             val pets = ctx.service.getUserPets(ctx.groupId, ctx.senderId)
@@ -147,7 +144,7 @@ class ListPets : CliktCommand("list") {
 
 class Farm : CliktCommand("farm") {
     override fun run() {
-        val ctx = currentContext.findObject<omep.animal.AnimalContext>() ?: return
+        val ctx = currentContext.findObject<AnimalContext>() ?: return
         runBlocking {
             ctx.ensureRegistered()
             val user = ctx.store.getUser(ctx.groupId, ctx.senderId)
@@ -166,7 +163,7 @@ class Farm : CliktCommand("farm") {
 
 class Coins : CliktCommand("coins") {
     override fun run() {
-        val ctx = currentContext.findObject<omep.animal.AnimalContext>() ?: return
+        val ctx = currentContext.findObject<AnimalContext>() ?: return
         runBlocking {
             ctx.ensureRegistered()
             val user = ctx.store.getUser(ctx.groupId, ctx.senderId)
@@ -187,7 +184,7 @@ class Line : CliktCommand("line") {
     val petId: Long? get() = petIdArg?.toLongOrNull()
 
     override fun run() {
-        val ctx = currentContext.findObject<omep.animal.AnimalContext>() ?: return
+        val ctx = currentContext.findObject<AnimalContext>() ?: return
         runBlocking {
             ctx.ensureRegistered()
             val resolvedId = petId ?: run {
@@ -218,7 +215,7 @@ class Draw : CliktCommand("draw") {
     val count: Int get() = countArg?.toIntOrNull() ?: 1
 
     override fun run() {
-        val ctx = currentContext.findObject<omep.animal.AnimalContext>() ?: return
+        val ctx = currentContext.findObject<AnimalContext>() ?: return
         runBlocking {
             ctx.ensureRegistered()
             val result = ctx.service.drawPet(ctx.groupId, ctx.senderId, count)
@@ -244,7 +241,7 @@ class Sell : CliktCommand("sell") {
     private val args: List<String> by argument().multiple()
 
     override fun run() {
-        val ctx = currentContext.findObject<omep.animal.AnimalContext>() ?: return
+        val ctx = currentContext.findObject<AnimalContext>() ?: return
         runBlocking {
             ctx.ensureRegistered()
             val petIds = if (args.isEmpty()) {
@@ -282,7 +279,7 @@ class SetFarm : CliktCommand("setfarm") {
     private val args: List<String> by argument().multiple()
 
     override fun run() {
-        val ctx = currentContext.findObject<omep.animal.AnimalContext>() ?: return
+        val ctx = currentContext.findObject<AnimalContext>() ?: return
         runBlocking {
             ctx.ensureRegistered()
 
@@ -315,7 +312,7 @@ class SetFarm : CliktCommand("setfarm") {
 
 class Field : CliktCommand("field") {
     init {
-        subcommands(_root_ide_package_.omep.animal.FieldList(), _root_ide_package_.omep.animal.FieldSet())
+        subcommands(FieldList(), FieldSet())
     }
 
     override fun run() {
@@ -325,7 +322,7 @@ class Field : CliktCommand("field") {
 
 class FieldList : CliktCommand("list") {
     override fun run() {
-        val ctx = currentContext.findObject<omep.animal.AnimalContext>() ?: return
+        val ctx = currentContext.findObject<AnimalContext>() ?: return
         runBlocking {
             ctx.ensureRegistered()
             val user = ctx.store.getUser(ctx.groupId, ctx.senderId)

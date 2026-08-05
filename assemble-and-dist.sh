@@ -4,19 +4,7 @@ set -e
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 DIST_DIR="$ROOT_DIR/distribution"
 BUILD_DIR="$ROOT_DIR/build/plugins"
-POSTINSTALL_TEMPLATE="$DIST_DIR/animal/postinstall.js"
-
-# ---------------- helpers ----------------
-compute_md5() {
-    if command -v md5sum &>/dev/null; then
-        md5sum "$1" | awk '{print $1}'
-    elif command -v md5 &>/dev/null; then
-        md5 -q "$1"
-    else
-        echo "ERROR: no md5/md5sum found" >&2
-        exit 1
-    fi
-}
+POSTINSTALL_TEMPLATE="$ROOT_DIR/postinstall.template.js"
 
 # ---------------- step 1: build ----------------
 echo "============================================"
@@ -34,37 +22,42 @@ mkdir -p "$DIST_DIR"
 
 for plugin_dir in "$BUILD_DIR"/*/; do
     plugin_id=$(basename "$plugin_dir")
-    # 实际 zip 文件名带版本号，用通配符匹配
-    zip_path=$(ls "$plugin_dir/${plugin_id}-"*.zip 2>/dev/null | head -1)
 
-    if [ -z "$zip_path" ] || [ ! -f "$zip_path" ]; then
-        echo "[WARN]  $plugin_id — no zip found in build output, skip"
+    # 找 zip（文件名带版本号，用通配符匹配）
+    zip_file=$(ls "$plugin_dir/${plugin_id}-"*.zip 2>/dev/null | head -1)
+    if [ -z "$zip_file" ] || [ ! -f "$zip_file" ]; then
+        echo "[WARN]  $plugin_id — no zip found, skip"
         continue
     fi
 
     dist_plugin_dir="$DIST_DIR/$plugin_id"
     pkg_json="$dist_plugin_dir/package.json"
     postinstall="$dist_plugin_dir/postinstall.js"
-    new_md5=$(compute_md5 "$zip_path")
 
-    # ---------- existing plugin ----------
-    if [ -f "$pkg_json" ] && [ -f "$postinstall" ]; then
+    # ---- 复制 zip 和 README ----
+    mkdir -p "$dist_plugin_dir"
+    cp "$zip_file" "$dist_plugin_dir/"
+
+    readme_src="$plugin_dir/README.md"
+    if [ -f "$readme_src" ]; then
+        cp "$readme_src" "$dist_plugin_dir/README.md"
+    fi
+
+    # ---- git 检查 distribution 目录是否有变化 ----
+    git add -- "$dist_plugin_dir" 2>/dev/null || true
+    if git diff --cached --quiet HEAD -- "$dist_plugin_dir" 2>/dev/null; then
+        echo "[SKIP]  $plugin_id (unchanged)"
+        continue
+    fi
+
+    # ---- 有变化：读版本号并 bump ----
+    if [ -f "$pkg_json" ]; then
         current_version=$(node -p "require('$pkg_json').version" 2>/dev/null || echo "")
         if [ -z "$current_version" ]; then
             echo "[WARN]  $plugin_id — cannot read version from package.json, skip"
             continue
         fi
 
-        old_zip="$dist_plugin_dir/${plugin_id}-${current_version}.zip"
-        if [ -f "$old_zip" ]; then
-            old_md5=$(compute_md5 "$old_zip")
-            if [ "$new_md5" = "$old_md5" ]; then
-                echo "[SKIP]  $plugin_id v$current_version (unchanged)"
-                continue
-            fi
-        fi
-
-        # bump patch version
         IFS='.' read -r major minor patch <<< "$current_version"
         new_patch=$((patch + 1))
         new_version="${major}.${minor}.${new_patch}"
@@ -78,10 +71,8 @@ for plugin_dir in "$BUILD_DIR"/*/; do
             fs.writeFileSync('$pkg_json', JSON.stringify(pkg, null, 2) + '\n');
         "
     else
-        # ---------- new plugin ----------
-        mkdir -p "$dist_plugin_dir"
+        # 新插件
         new_version="1.0.0"
-
         echo "[NEW]   $plugin_id v$new_version"
 
         cp "$POSTINSTALL_TEMPLATE" "$postinstall"
@@ -110,11 +101,6 @@ for plugin_dir in "$BUILD_DIR"/*/; do
             fs.writeFileSync('$pkg_json', JSON.stringify(pkg, null, 2) + '\n');
         "
     fi
-
-    # copy versioned zip
-    versioned_zip="$dist_plugin_dir/${plugin_id}-${new_version}.zip"
-    cp "$zip_path" "$versioned_zip"
-    echo "        -> ${plugin_id}-${new_version}.zip"
 done
 
 echo ""

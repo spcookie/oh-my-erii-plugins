@@ -10,162 +10,282 @@
         }
 
         body {
-            font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
-            background: #ffffff;
             width: 600px;
-            padding: 24px;
-            color: #2c3e50;
+            padding: 16px;
+            background: #fafafa;
+            color: #171717;
+            font-family: Geist, Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+        }
+
+        .card {
+            overflow: hidden;
+            background: #fff;
+            border: 1px solid #ebebeb;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, .04);
+        }
+
+        .hero {
+            position: relative;
+            min-height: 116px;
+            padding: 20px 22px;
+            overflow: hidden;
+            border-bottom: 1px solid #ebebeb;
+        }
+
+        .hero-mesh {
+            position: absolute;
+            inset: -80px -105px -100px 45%;
+            opacity: .68;
+            background: radial-gradient(circle at 18% 48%, #00dfd8 0, transparent 29%), radial-gradient(circle at 48% 27%, #007cf0 0, transparent 34%), radial-gradient(circle at 69% 61%, #7928ca 0, transparent 31%), radial-gradient(circle at 91% 26%, #ff0080 0, transparent 27%), radial-gradient(circle at 86% 86%, #f9cb28 0, transparent 25%), radial-gradient(circle at 102% 66%, #ff4d4d 0, transparent 23%);
+            filter: blur(16px);
+        }
+
+        .hero-copy {
+            position: relative;
+            z-index: 1;
+        }
+
+        .eyebrow, .section-label {
+            font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 11px;
+            font-weight: 500;
+            letter-spacing: .08em;
+            color: #4d4d4d;
+        }
+
+        .eyebrow {
+            margin-bottom: 8px;
         }
 
         .card-title {
-            font-size: 20px;
-            font-weight: bold;
-            color: #2c3e50;
+            font-size: 30px;
+            line-height: 34px;
+            font-weight: 600;
+            letter-spacing: -1.3px;
+        }
+
+        .game-title {
+            display: inline-block;
+            margin-top: 10px;
+            padding: 4px 8px;
+            border: 1px solid #171717;
+            border-radius: 6px;
+            background: rgba(255, 255, 255, .72);
+            color: #171717;
+            font-family: "Geist Mono", ui-monospace, monospace;
+            font-size: 11px;
+            line-height: 16px;
+        }
+
+        .content {
+            padding: 22px;
+        }
+
+        .target-area {
+            margin: 0 0 22px;
             text-align: center;
-            padding-bottom: 12px;
-            border-bottom: 2px solid #e9ecef;
         }
 
         .target-placeholder {
-            display: inline-block;
-            background: #f0f4f8;
-            border: 2px dashed #adb5bd;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 92px;
+            height: 72px;
+            border: 1px dashed #a1a1a1;
             border-radius: 12px;
-            padding: 16px 32px;
-            font-size: 36px;
-            font-weight: bold;
-            color: #495057;
-            letter-spacing: 8px;
+            color: #171717;
+            background: #fff;
+            font-size: 38px;
+            font-weight: 600;
         }
 
         .target-revealed {
-            font-size: 32px;
-            font-weight: bold;
-            color: #1e8449;
-            letter-spacing: 4px;
+            display: inline-block;
+            padding: 15px 25px;
+            border: 1px solid #171717;
+            border-radius: 12px;
+            font-size: 28px;
+            font-weight: 600;
+            letter-spacing: 2px;
         }
 
         .win-star {
-            margin-top: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .win-star svg {
+            width: 22px;
+            height: 22px;
+            stroke-width: 1.5;
         }
 
         .win-msg {
-            font-size: 14px;
-            color: #e67e22;
-            margin-top: 4px;
+            color: #171717;
+            font-size: 13px;
+            font-weight: 500;
         }
 
         .hint-section {
-            margin: 16px 0;
+            margin: 0 0 22px;
         }
 
         .hint-title {
-            font-size: 14px;
-            color: #666;
             margin-bottom: 8px;
+            font-family: "Geist Mono", ui-monospace, monospace;
+            color: #4d4d4d;
+            font-size: 11px;
+            letter-spacing: .08em;
         }
 
         .hint-row {
             display: flex;
             align-items: center;
             gap: 10px;
-            background: #f8f9fa;
-            border-radius: 8px;
-            padding: 10px 14px;
-            margin-bottom: 6px;
+            margin-top: 6px;
+            padding: 10px 12px;
+            border: 1px solid #ebebeb;
+            border-radius: 6px;
+            background: #fff;
         }
 
         .hint-badge {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            min-width: 24px;
-            width: 24px;
-            height: 24px;
-            border-radius: 50%;
-            background: #6c757d;
+            flex: 0 0 auto;
+            width: 22px;
+            height: 22px;
+            border-radius: 6px;
+            background: #171717;
             color: #fff;
-            font-size: 13px;
-            font-weight: bold;
+            font-family: "Geist Mono", ui-monospace, monospace;
+            font-size: 11px;
         }
 
         .hint-text {
+            color: #4d4d4d;
             font-size: 14px;
-            color: #495057;
+            line-height: 20px;
         }
 
         .guess-title {
-            font-size: 14px;
-            color: #666;
             margin-bottom: 8px;
+            font-family: "Geist Mono", ui-monospace, monospace;
+            font-size: 11px;
+            letter-spacing: .06em;
+            color: #171717;
         }
 
         .guess-table {
             width: 100%;
             border-collapse: collapse;
+            border-top: 1px solid #ebebeb;
         }
 
         .guess-table td {
-            padding: 8px 6px;
-            border-bottom: 1px solid #f1f3f5;
+            padding: 10px 6px;
+            border-bottom: 1px solid #ebebeb;
             vertical-align: middle;
         }
 
-        .avatar {
+        .guess-rank {
+            width: 30px;
+            color: #8f8f8f;
+            font-family: "Geist Mono", ui-monospace, monospace;
+            font-size: 11px;
+            text-align: center;
+        }
+
+        .avatar, .avatar-fallback {
             width: 32px;
             height: 32px;
             border-radius: 50%;
+        }
+
+        .avatar {
             object-fit: cover;
+            border: 1px solid #ebebeb;
         }
 
         .avatar-fallback {
-            width: 32px;
-            height: 32px;
-            border-radius: 50%;
-            display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 14px;
-            font-weight: bold;
             color: #fff;
+            font-size: 13px;
+            font-weight: 500;
         }
 
         .pbar-bg {
-            background: #e9ecef;
-            border-radius: 6px;
-            height: 16px;
             overflow: hidden;
+            height: 6px;
+            border-radius: 999px;
+            background: #f2f2f2;
         }
 
         .pbar-fill {
             height: 100%;
-            border-radius: 6px;
-            transition: width 0.3s;
+            border-radius: inherit;
         }
 
         .pbar-text {
-            font-size: 12px;
-            color: #495057;
-            font-weight: bold;
             margin-left: 6px;
+            color: #4d4d4d;
+            font-family: "Geist Mono", ui-monospace, monospace;
+            font-size: 12px;
         }
 
         .footer {
+            margin-top: 16px;
+            color: #8f8f8f;
             text-align: center;
             font-size: 12px;
-            color: #adb5bd;
-            margin-top: 16px;
+        }
+
+        .command {
+            display: inline-block;
+            margin-left: 4px;
+            padding: 3px 7px;
+            border: 1px dashed #a1a1a1;
+            border-radius: 6px;
+            background: #f2f2f2;
+            color: #171717;
+            font-family: "Geist Mono", ui-monospace, monospace;
+            font-size: 11px;
+            line-height: 16px;
+        }
+
+        .empty-state {
+            padding: 18px !important;
+            color: #8f8f8f;
+            text-align: center;
+            font-size: 13px;
         }
     </style>
 </head>
 <body>
-<div class="card-title">猜词游戏</div>
-<div style="text-align:center;margin:16px 0;">
-    {{TARGET_SECTION}}
-</div>
-{{HINT_SECTION}}
-<div class="guess-title">猜测排行</div>
-<table class="guess-table">{{GUESS_ROWS}}</table>
-<div class="footer">已有 {{GUESS_COUNT}} 次猜测</div>
+<main class="card">
+    <header class="hero">
+        <div class="hero-mesh"></div>
+        <div class="hero-copy">
+            <div class="eyebrow">NEAR WORD / GROUP GAME</div>
+            <div class="card-title">猜词</div>
+            <div class="game-title">范围 · {{GAME_TITLE}}</div>
+        </div>
+    </header>
+    <section class="content">
+        <div class="target-area">{{TARGET_SECTION}}</div>
+        {{HINT_SECTION}}
+        <div class="guess-title">GUESS LOG</div>
+        <table class="guess-table">{{GUESS_ROWS}}</table>
+        <div class="footer">已有 {{GUESS_COUNT}} 次猜测 · <span class="command">/near 词语</span></div>
+    </section>
+</main>
+<script src="/near-assets/lucide.min.js"></script>
+<script>lucide.createIcons();</script>
 </body>
 </html>

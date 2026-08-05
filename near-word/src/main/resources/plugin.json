@@ -1,1 +1,25 @@
-{}
+{
+  "recent-guess-capacity": 10,
+  "topic-max-length": 20,
+  "guess-max-length": 4,
+  "target-min-length": 2,
+  "target-max-length": 4,
+  "game-title-max-length": 10,
+  "hint-answer-character-leak-ratio": 0.5,
+  "hint-rules": [
+    {
+      "min-guesses": 5,
+      "max-similarity": 0.30
+    },
+    {
+      "min-guesses": 10,
+      "max-similarity": 0.50
+    },
+    {
+      "min-guesses": 15,
+      "max-similarity": 0.70
+    }
+  ],
+  "fallback-hint-interval": 5,
+  "word-generation-attempts": 3
+}

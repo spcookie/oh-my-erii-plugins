@@ -1,6 +1,72 @@
 {
   "__desc__": {
-    "__overall__": "near-word 猜词游戏插件。LLM出题，群成员猜词，嵌入向量计算相似度，支持排行榜。"
+    "__overall__": "near-word 猜词游戏插件。LLM 出题、语义猜词和群排行榜。",
+    "recent-guess-capacity": "每群近期猜词 FIFO 队列容量；队列词不会被 LLM 再次用作目标词。",
+    "topic-max-length": "通过 /near 创建新游戏时，主题允许的最大字数。",
+    "guess-max-length": "进行中游戏的单次猜词允许的最大字数。",
+    "target-min-length": "LLM 生成目标词允许的最小字数。",
+    "target-max-length": "LLM 生成目标词允许的最大字数。",
+    "game-title-max-length": "LLM 生成本轮猜词范围标题允许的最大字数。",
+    "hint-answer-character-leak-ratio": "提示中允许命中的答案组成字最大比例；达到该比例即拒绝该提示。取值范围为 0 到 1。",
+    "hint-rules.*.min-guesses": "该提示规则展示所需的最少猜测次数。第一条规则用于首次提示释放。",
+    "hint-rules.*.max-similarity": "该提示规则的最高相似度上限（0 到 1）。第一条规则用于首次提示释放。",
+    "fallback-hint-interval": "第一条提示释放后，每隔多少次猜测顺序释放下一条提示，作为高相似度下的兜底规则。",
+    "word-generation-attempts": "LLM 生成无效或命中近期猜词队列时的最大重试次数。"
   },
-  "__value__": {}
+  "__copy__": [
+    "hint-rules"
+  ],
+  "__value__": {
+    "recent-guess-capacity": {
+      "type": "number",
+      "default": 10
+    },
+    "topic-max-length": {
+      "type": "number",
+      "default": 20
+    },
+    "guess-max-length": {
+      "type": "number",
+      "default": 4
+    },
+    "target-min-length": {
+      "type": "number",
+      "default": 2
+    },
+    "target-max-length": {
+      "type": "number",
+      "default": 4
+    },
+    "game-title-max-length": {
+      "type": "number",
+      "default": 10
+    },
+    "hint-answer-character-leak-ratio": {
+      "type": "number",
+      "default": 0.5
+    },
+    "hint-rules": {
+      "type": "array",
+      "default": []
+    },
+    "hint-rules.*": {
+      "type": "object"
+    },
+    "hint-rules.*.min-guesses": {
+      "type": "number",
+      "default": 5
+    },
+    "hint-rules.*.max-similarity": {
+      "type": "number",
+      "default": 0.3
+    },
+    "fallback-hint-interval": {
+      "type": "number",
+      "default": 5
+    },
+    "word-generation-attempts": {
+      "type": "number",
+      "default": 3
+    }
+  }
 }

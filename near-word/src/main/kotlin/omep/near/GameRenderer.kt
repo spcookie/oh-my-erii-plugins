@@ -12,6 +12,8 @@ import uesugi.spi.Meta
 import uesugi.spi.annotation.useConfig
 import uesugi.spi.annotation.useServer
 import uesugi.spi.sendMessage
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 
@@ -43,6 +45,9 @@ private suspend fun ensureServer() {
                 if (html != null) call.respondText(html, ContentType.Text.Html)
                 else call.respondText("Not found", ContentType.Text.Plain)
             }
+            get("/near-assets/lucide.min.js") {
+                call.respondText(loadTemplate("lucide.min.js"), ContentType.Application.JavaScript)
+            }
         }
         serverReady = true
     }
@@ -50,15 +55,14 @@ private suspend fun ensureServer() {
 
 internal suspend fun renderAndSendGameCard(meta: Meta, game: GameState, won: Boolean) {
     val template = loadTemplate("near-game-card.html")
+    val avatarTemplate = loadTemplate("near-avatar.html")
 
     val targetSection = if (won) {
         """
-        <span class="target-revealed">${escapeHtml(game.targetWord)}</span>
+        <div><span class="target-revealed">${escapeHtml(game.targetWord)}</span></div>
         <div class="win-star">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="#f1c40f" stroke="#e67e22" stroke-width="1">
-                <polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/>
-            </svg>
-            <div class="win-msg">恭喜猜中！</div>
+            <i data-lucide="circle-check" aria-hidden="true"></i>
+            <div class="win-msg">恭喜猜中</div>
         </div>
         """.trimIndent()
     } else {
@@ -67,7 +71,7 @@ internal suspend fun renderAndSendGameCard(meta: Meta, game: GameState, won: Boo
 
     val hintSection = if (game.releasedHintIndices.isNotEmpty()) {
         val hintTemplate = loadTemplate("near-hint-row.html")
-        val hints = game.releasedHintIndices.sorted().joinToString("\n") { idx ->
+        val hints = game.releasedHintIndices.filter { it in game.hints.indices }.sorted().joinToString("\n") { idx ->
             hintTemplate
                 .replace("{{INDEX}}", (idx + 1).toString())
                 .replace("{{HINT}}", escapeHtml(game.hints[idx]))
@@ -81,33 +85,43 @@ internal suspend fun renderAndSendGameCard(meta: Meta, game: GameState, won: Boo
     } else ""
 
     val guessTemplate = loadTemplate("near-guess-row.html")
-    val guesses = game.guessRecords
-        .groupBy { it.userId }
-        .mapValues { it.value.maxBy { r -> r.similarity } }
-        .values
-        .sortedByDescending { it.similarity }
+    val guesses = displayGuessRecords(game.guessRecords)
 
-    val guessRows = guesses.joinToString("\n") { record ->
-        val pct = (record.similarity * 100).toInt()
-        guessTemplate
-            .replace("{{AVATAR}}", buildAvatarHtml(record.userId, record.nick))
-            .replace("{{WORD}}", escapeHtml(record.guessWord))
-            .replace("{{PCT}}", pct.toString())
-            .replace("{{BAR_COLOR}}", barColor(pct))
+    val guessRows = if (guesses.isEmpty()) {
+        """<tr><td class="empty-state" colspan="5">第一位玩家，来试试你的直觉</td></tr>"""
+    } else {
+        guesses.take(10).mapIndexed { index, record ->
+            val pct = (record.similarity * 100).toInt()
+            guessTemplate
+                .replace("{{RANK}}", (index + 1).toString())
+                .replace("{{AVATAR}}", buildAvatarHtml(avatarTemplate, record.userId, record.nick))
+                .replace("{{WORD}}", escapeHtml(record.guessWord))
+                .replace("{{PCT}}", pct.toString())
+                .replace("{{BAR_COLOR}}", barColor(pct))
+        }.joinToString("\n")
     }
 
     val html = template
+        .replace("{{GAME_TITLE}}", escapeHtml(game.title))
         .replace("{{TARGET_SECTION}}", targetSection)
         .replace("{{HINT_SECTION}}", hintSection)
         .replace("{{GUESS_ROWS}}", guessRows)
         .replace("{{GUESS_COUNT}}", game.guessRecords.size.toString())
 
-    renderAndSend(meta, html)
+    val fallback = buildString {
+        appendLine(if (won) "猜词游戏 · ${game.title} · 猜中啦！答案：${game.targetWord}" else "猜词游戏进行中 · ${game.title} · 答案：？")
+        game.releasedHintIndices.filter { it in game.hints.indices }.sorted().forEachIndexed { index, hintIndex ->
+            appendLine("提示 ${index + 1}：${game.hints[hintIndex]}")
+        }
+        append("已有 ${game.guessRecords.size} 次猜测")
+    }
+    renderAndSend(meta, html, width = 600, fallback = fallback)
 }
 
 internal suspend fun renderAndSendRankCard(meta: Meta, rankings: GroupRankings) {
     val template = loadTemplate("near-rank-card.html")
     val rowTemplate = loadTemplate("near-rank-row.html")
+    val avatarTemplate = loadTemplate("near-avatar.html")
     val currentUserId = meta.senderId
 
     val rows = rankings.entries.mapIndexed { index, entry ->
@@ -123,7 +137,7 @@ internal suspend fun renderAndSendRankCard(meta: Meta, rankings: GroupRankings) 
             .replace("{{ROW_CLASS}}", rowClass)
             .replace("{{BADGE_CLASS}}", badgeClass)
             .replace("{{RANK}}", rank.toString())
-            .replace("{{AVATAR}}", buildAvatarHtml(entry.userId, entry.nick))
+            .replace("{{AVATAR}}", buildAvatarHtml(avatarTemplate, entry.userId, entry.nick))
             .replace("{{NICK}}", escapeHtml(entry.nick))
             .replace("{{WINS}}", entry.wins.toString())
     }.joinToString("\n")
@@ -132,10 +146,30 @@ internal suspend fun renderAndSendRankCard(meta: Meta, rankings: GroupRankings) 
         .replace("{{RANK_ROWS}}", rows)
         .replace("{{TOTAL_COUNT}}", rankings.entries.size.toString())
 
-    renderAndSend(meta, html)
+    val fallback = buildString {
+        appendLine("猜词排行榜")
+        rankings.entries.take(10).forEachIndexed { index, entry ->
+            appendLine("${index + 1}. ${entry.nick} · ${entry.wins} 胜")
+        }
+    }.trimEnd()
+    renderAndSend(meta, html, width = 500, fallback = fallback)
 }
 
-private suspend fun renderAndSend(meta: Meta, html: String) {
+/**
+ * Each player contributes their closest guess and their most recent guess.
+ * If both refer to the same record, it is rendered only once.
+ */
+internal fun displayGuessRecords(records: List<GuessRecord>): List<GuessRecord> = records
+    .groupBy { it.userId }
+    .values
+    .flatMap { playerRecords ->
+        val highest = playerRecords.maxBy { it.similarity }
+        val latest = playerRecords.last()
+        listOf(highest) + listOfNotNull(latest.takeIf { it !== highest })
+    }
+    .sortedByDescending { it.similarity }
+
+private suspend fun renderAndSend(meta: Meta, html: String, width: Int, fallback: String) {
     ensureServer()
     val id = UUID.randomUUID().toString()
     htmlCache[id] = html
@@ -149,7 +183,7 @@ private suspend fun renderAndSend(meta: Meta, html: String) {
         try {
             BrowserScraperHolder.getInstance().takeFullScreenshot(
                 url = url,
-                width = 600,
+                width = width,
                 height = 800,
                 quality = 90,
                 type = BrowserScraper.ScreenshotType.PNG,
@@ -167,40 +201,28 @@ private suspend fun renderAndSend(meta: Meta, html: String) {
         val base64 = Base64.getEncoder().encodeToString(screenshot)
         meta.sendMessage(buildMessage { image("base64://$base64") })
     } else {
-        meta.sendMessage(buildMessage { text("游戏卡片生成失败，请重试") })
+        meta.sendMessage(buildMessage { text(fallback) })
     }
 }
 
-private fun buildAvatarHtml(userId: String, nick: String): String {
-    val template = templateCache["near-avatar.html"]
-        ?: return """<span class="avatar-fallback" style="display:inline-flex;background:${avatarColor(userId)};">${
-            escapeHtml(
-                nick.firstOrNull()?.toString() ?: "?"
-            )
-        }</span>"""
+private fun buildAvatarHtml(template: String, userId: String, nick: String): String {
     val bgColor = avatarColor(userId)
     val initial = nick.firstOrNull()?.toString() ?: "?"
     return template
-        .replace("{{USER_ID}}", userId)
+        .replace("{{USER_ID}}", URLEncoder.encode(userId, StandardCharsets.UTF_8))
         .replace("{{BG_COLOR}}", bgColor)
         .replace("{{INITIAL}}", escapeHtml(initial))
 }
 
 internal fun avatarColor(userId: String): String {
-    val colors = listOf(
-        "#e74c3c", "#3498db", "#2ecc71", "#9b59b6", "#1abc9c",
-        "#e67e22", "#f39c12", "#2980b9", "#27ae60", "#8e44ad",
-        "#16a085", "#d35400", "#c0392b", "#7f8c8d", "#2c3e50",
-    )
-    val hash = userId.fold(0) { acc, c -> acc * 31 + c.code }
-    return colors[((hash % colors.size) + colors.size) % colors.size]
+    return "#171717"
 }
 
 internal fun barColor(pct: Int): String = when {
-    pct < 30 -> "#e74c3c"
-    pct < 60 -> "#f39c12"
-    pct < 80 -> "#27ae60"
-    else -> "#1e8449"
+    pct < 30 -> "#ee0000"
+    pct < 60 -> "#f5a623"
+    pct < 80 -> "#0070f3"
+    else -> "#171717"
 }
 
 internal fun escapeHtml(text: String): String {
@@ -209,4 +231,5 @@ internal fun escapeHtml(text: String): String {
         .replace("<", "&lt;")
         .replace(">", "&gt;")
         .replace("\"", "&quot;")
+        .replace("'", "&#39;")
 }

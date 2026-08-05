@@ -1,11 +1,26 @@
 package omep.near
 
 import kotlin.test.Test
-import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class GameRendererTest {
+
+    @Test
+    fun `displayGuessRecords keeps each player's highest and latest guesses`() {
+        val records = listOf(
+            GuessRecord("u1", "玩家一", "低", 0.10),
+            GuessRecord("u1", "玩家一", "中", 0.40),
+            GuessRecord("u1", "玩家一", "高", 0.80),
+            GuessRecord("u1", "玩家一", "次高", 0.70),
+            GuessRecord("u2", "玩家二", "另一条", 0.60),
+        )
+
+        val visible = displayGuessRecords(records)
+
+        assertEquals(listOf("高", "次高", "另一条"), visible.map { it.guessWord })
+        assertEquals(2, visible.count { it.userId == "u1" })
+    }
 
     @Test
     fun `escapeHtml escapes angle brackets`() {
@@ -23,6 +38,11 @@ class GameRendererTest {
     }
 
     @Test
+    fun `escapeHtml escapes single quote`() {
+        assertEquals("it&#39;s", escapeHtml("it's"))
+    }
+
+    @Test
     fun `escapeHtml handles plain text unchanged`() {
         assertEquals("hello world", escapeHtml("hello world"))
     }
@@ -33,27 +53,11 @@ class GameRendererTest {
     }
 
     @Test
-    fun `barColor returns red for low similarity`() {
-        assertEquals("#e74c3c", barColor(0))
-        assertEquals("#e74c3c", barColor(29))
-    }
-
-    @Test
-    fun `barColor returns orange for medium similarity`() {
-        assertEquals("#f39c12", barColor(30))
-        assertEquals("#f39c12", barColor(59))
-    }
-
-    @Test
-    fun `barColor returns green for high similarity`() {
-        assertEquals("#27ae60", barColor(60))
-        assertEquals("#27ae60", barColor(79))
-    }
-
-    @Test
-    fun `barColor returns deep green for very high similarity`() {
-        assertEquals("#1e8449", barColor(80))
-        assertEquals("#1e8449", barColor(100))
+    fun `barColor uses the expected similarity thresholds`() {
+        assertEquals("#ee0000", barColor(29))
+        assertEquals("#f5a623", barColor(30))
+        assertEquals("#0070f3", barColor(60))
+        assertEquals("#171717", barColor(80))
     }
 
     @Test
@@ -71,9 +75,8 @@ class GameRendererTest {
     }
 
     @Test
-    fun `avatarColor distributes across multiple users`() {
-        val colors = (1..50).map { avatarColor("user$it") }.toSet()
-        assertTrue(colors.size > 1, "Should distribute across multiple colors")
-        assertContains(colors, "#e74c3c")
+    fun `avatarColor uses the shared ink tone`() {
+        assertEquals("#171717", avatarColor("user1"))
+        assertEquals("#171717", avatarColor("user2"))
     }
 }

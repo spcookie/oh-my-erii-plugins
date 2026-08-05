@@ -34,9 +34,10 @@ mkdir -p "$DIST_DIR"
 
 for plugin_dir in "$BUILD_DIR"/*/; do
     plugin_id=$(basename "$plugin_dir")
-    zip_path="$plugin_dir/${plugin_id}.zip"
+    # 实际 zip 文件名带版本号，用通配符匹配
+    zip_path=$(ls "$plugin_dir/${plugin_id}-"*.zip 2>/dev/null | head -1)
 
-    if [ ! -f "$zip_path" ]; then
+    if [ -z "$zip_path" ] || [ ! -f "$zip_path" ]; then
         echo "[WARN]  $plugin_id — no zip found in build output, skip"
         continue
     fi

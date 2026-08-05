@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+            background: #ffffff;
+            width: 500px;
+            padding: 24px;
+            color: #2c3e50;
+        }
+
+        .card-title {
+            font-size: 20px;
+            font-weight: bold;
+            color: #2c3e50;
+            text-align: center;
+            padding-bottom: 12px;
+            border-bottom: 2px solid #e9ecef;
+        }
+
+        .rank-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .rank-table td {
+            padding: 10px 8px;
+            border-bottom: 1px solid #f1f3f5;
+            vertical-align: middle;
+        }
+
+        .rank-badge {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            font-weight: bold;
+            color: #fff;
+            background: #adb5bd;
+        }
+
+        .rank-badge-1 {
+            background: #FFD700;
+            color: #5c4100;
+        }
+
+        .rank-badge-2 {
+            background: #C0C0C0;
+            color: #3a3a3a;
+        }
+
+        .rank-badge-3 {
+            background: #CD7F32;
+            color: #fff;
+        }
+
+        .avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+
+        .avatar-fallback {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            font-weight: bold;
+            color: #fff;
+        }
+
+        .row-self {
+            background: #e8f4fd;
+        }
+
+        .footer {
+            text-align: center;
+            font-size: 12px;
+            color: #adb5bd;
+            margin-top: 16px;
+        }
+    </style>
+</head>
+<body>
+<div class="card-title">猜词排行榜</div>
+<table class="rank-table">{{RANK_ROWS}}</table>
+<div class="footer">共 {{TOTAL_COUNT}} 人上榜</div>
+</body>
+</html>

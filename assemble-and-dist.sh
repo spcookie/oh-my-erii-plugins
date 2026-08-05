@@ -44,7 +44,7 @@ for plugin_dir in "$BUILD_DIR"/*/; do
     fi
 
     # ---- git 检查 distribution 目录是否有变化 ----
-    git add -- "$dist_plugin_dir" 2>/dev/null || true
+    git add -- "$dist_plugin_dir"
     if git diff --cached --quiet HEAD -- "$dist_plugin_dir" 2>/dev/null; then
         echo "[SKIP]  $plugin_id (unchanged)"
         continue

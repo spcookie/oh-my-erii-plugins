@@ -6,7 +6,8 @@ DIST_DIR="$ROOT_DIR/distribution"
 BUILD_DIR="$ROOT_DIR/build/plugins"
 POSTINSTALL_TEMPLATE="$ROOT_DIR/postinstall.template.js"
 
-# ---------------- step 1: build ----------------
+
+# ---------------- step 1: build plugins ----------------
 echo "============================================"
 echo " Step 1/3: assembleAllPlugins"
 echo "============================================"
